@@ -1,0 +1,10 @@
+{
+  "models": {
+    "answer": "claude-cli:haiku",
+    "rewriter": "claude-cli:sonnet",
+    "judge": "claude-cli:haiku"
+  },
+  "started": "2026-11-25T14:56:25",
+  "finished": "2026-11-25T15:00:17",
+  "seconds": 232.3
+}
