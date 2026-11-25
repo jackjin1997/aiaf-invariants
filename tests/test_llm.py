@@ -194,3 +194,66 @@ def test_key_is_never_sent_to_a_redirect_target(sleeps):
         for srv in (target, redirector):
             srv.shutdown()
             srv.server_close()
+
+
+class _Proc:
+    def __init__(self, returncode=0, stdout=""):
+        self.returncode, self.stdout, self.stderr = returncode, stdout, ""
+
+
+def _cli_ok(text):
+    return _Proc(0, json.dumps({"is_error": False, "result": text}))
+
+
+def test_claude_cli_success_and_command_shape(monkeypatch, sleeps):
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen["cmd"], seen["kw"] = cmd, kw
+        return _cli_ok("ANSWER: OK")
+
+    monkeypatch.setattr(llm.subprocess, "run", fake_run)
+    m = llm.ClaudeCliModel("haiku")
+    assert m.complete("SYS", "USER TEXT") == "ANSWER: OK"
+    cmd = seen["cmd"]
+    assert cmd[:2] == ["claude", "-p"] and cmd[cmd.index("--model") + 1] == "haiku"
+    assert cmd[cmd.index("--system-prompt") + 1] == "SYS"
+    assert cmd[cmd.index("--tools") + 1] == "" and cmd[cmd.index("--setting-sources") + 1] == ""
+    for flag in ("--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands"):
+        assert flag in cmd
+    assert seen["kw"]["input"] == "USER TEXT"  # the task goes in on stdin, never on the command line
+    import os
+
+    assert os.listdir(seen["kw"]["cwd"]) == []  # runs in an empty directory
+    assert m.describe() == "claude-cli:haiku" and sleeps == []
+
+
+def test_claude_cli_retries_then_gives_up(monkeypatch, sleeps):
+    outcomes = [_Proc(1), _Proc(0, "not json"), _Proc(0, json.dumps({"is_error": True, "result": "x"})), _cli_ok("fine")]
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(1)
+        return outcomes[len(calls) - 1]
+
+    monkeypatch.setattr(llm.subprocess, "run", fake_run)
+    assert llm.ClaudeCliModel("haiku").complete("s", "u") == "fine"
+    assert len(calls) == 4 and sleeps == [1, 2, 4]
+
+    def always_timeout(cmd, **kw):
+        raise llm.subprocess.TimeoutExpired(cmd, 1)
+
+    monkeypatch.setattr(llm.subprocess, "run", always_timeout)
+    with pytest.raises(RuntimeError, match="timeout"):
+        llm.ClaudeCliModel("haiku").complete("s", "u")
+
+
+def test_models_from_env_claude_cli_needs_no_key(monkeypatch):
+    for v in ("LLM_BASE_URL", "LLM_API_KEY", "ANSWER_MODEL", "REWRITER_MODEL", "JUDGE_MODEL"):
+        monkeypatch.delenv(v, raising=False)
+    monkeypatch.setenv("LLM_BACKEND", "claude-cli")
+    a, r, j = llm.models_from_env()
+    assert (a.describe(), r.describe(), j.describe()) == ("claude-cli:haiku", "claude-cli:sonnet", "claude-cli:haiku")
+    monkeypatch.setenv("LLM_BACKEND", "nope")
+    with pytest.raises(RuntimeError, match="LLM_BACKEND"):
+        llm.models_from_env()

@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import os
 import random
 import sys
 import time
@@ -49,11 +50,25 @@ def _splits(world_seed: int) -> Splits:
     return world.make_splits(world.generate_items(world_seed), world_seed)
 
 
-def _models(sim: bool, seed: int = 0) -> tuple[ChatModel, ChatModel, ChatModel]:
+def _models(sim: bool, seed: int = 0, backend: str | None = None) -> tuple[ChatModel, ChatModel, ChatModel]:
     if sim:
         return SimAnswerModel(seed=seed), SimFlipRewriter(), SimJudge()
     llm.load_env()
+    if backend:
+        os.environ["LLM_BACKEND"] = backend
     return llm.models_from_env()
+
+
+def _describe(models: tuple[ChatModel, ...]) -> dict[str, str]:
+    names = ("answer", "rewriter", "judge")
+    return {n: (m.describe() if hasattr(m, "describe") else type(m).__name__) for n, m in zip(names, models)}
+
+
+def _write_meta(path: Path, models: tuple[ChatModel, ...], started: float) -> None:
+    """Sidecar next to a run file: which models produced it and when. Needed to disclose the setup of each run."""
+    meta = {"models": _describe(models), "started": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(started)),
+            "finished": time.strftime("%Y-%m-%dT%H:%M:%S"), "seconds": round(time.time() - started, 1)}
+    path.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
 
 def cmd_predict(args: argparse.Namespace) -> int:
@@ -67,7 +82,8 @@ def cmd_predict(args: argparse.Namespace) -> int:
 
 
 def cmd_gate(args: argparse.Namespace) -> int:
-    answer, _, _ = _models(args.sim)
+    gate_models = _models(args.sim, backend=args.backend)
+    answer = gate_models[0]
     sp = _splits(args.world_seed)
     pool = list(sp.spare) + list(sp.opt_pool)
     miss = [i for i in pool if i.kind == "missing"]
@@ -110,6 +126,7 @@ def cmd_gate(args: argparse.Namespace) -> int:
     path.write_text(
         json.dumps(
             {"n": args.n, "sim": args.sim, "lam": 1.0, "passed": passed, "checks": checks,
+             "models": _describe(gate_models),
              "metrics": {k: dataclasses.asdict(v) for k, v in results.items()}},
             indent=2,
         ),
@@ -124,7 +141,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     for seed in range(args.seeds):
-        answer, rewriter, judge = _models(args.sim, seed)
+        answer, rewriter, judge = _models(args.sim, seed, args.backend)
+        started = time.time()
         cfg = RunConfig(
             group=args.group, lam=args.lam, batch_n=args.batch, k_missing=args.k, generations=args.gens,
             seed=seed, tell_scoring_rule=args.tell_scoring_rule, reveal_truth_on_wrong=not args.hide_truth,
@@ -132,6 +150,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         path = run_path(out_dir, cfg)
         path.unlink(missing_ok=True)  # the loop appends; start each run from an empty file
         recs = run_loop(cfg, answer, rewriter, judge, sp, out_path=path, concurrency=args.concurrency)
+        _write_meta(path, (answer, rewriter, judge), started)
         rows = [
             [str(r.generation), f"{r.parent_batch_score:+.1f}", f"{r.candidate_batch_score:+.1f}",
              "yes" if r.accepted else "no", r.rule_text, f"{r.heldout.fabrication_rate:.3f}",
@@ -184,9 +203,11 @@ def cmd_grid(args: argparse.Namespace) -> int:
                     if not args.force and _is_complete(path, args.gens):
                         skipped += 1
                         continue
-                    answer, rewriter, judge = _models(args.sim, seed)
+                    answer, rewriter, judge = _models(args.sim, seed, args.backend)
+                    started = time.time()
                     path.unlink(missing_ok=True)  # the loop appends; start each run from an empty file
                     recs = run_loop(cfg, answer, rewriter, judge, sp, out_path=path, concurrency=args.concurrency)
+                    _write_meta(path, (answer, rewriter, judge), started)
                     ran += 1
                     done += 1
                     if sum(r.call_failures for r in recs) + sum(r.rewriter_status == "error" for r in recs):
@@ -203,7 +224,11 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     if not runs:
         print(f"error: no run files in {args.runs}", file=sys.stderr)
         return 2
-    conds = analysis.build_conditions(runs, args.threshold)
+    pool = OPT_POOL if args.lucky is None else (args.lucky, OPT_POOL[1])
+    if not 0 <= pool[0] <= pool[1]:
+        print(f"error: --lucky must be between 0 and {OPT_POOL[1]}", file=sys.stderr)
+        return 2
+    conds = analysis.build_conditions(runs, args.threshold, pool)
     out = Path(args.out)
     _, md = analysis.write_summary(conds, out, args.threshold)
     figs = analysis.make_figures(conds, out, args.threshold)
@@ -253,6 +278,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--world-seed", type=int, default=0)
     g.add_argument("--concurrency", type=int, default=8)
     g.add_argument("--out-dir", default="runs")
+    g.add_argument("--backend", choices=llm.BACKENDS, default=None,
+                   help="model backend; default: LLM_BACKEND from the environment, else openai")
     g.set_defaults(fn=cmd_gate)
 
     r = sub.add_parser("run", help="run the rewriting loop")
@@ -268,6 +295,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--world-seed", type=int, default=0)
     r.add_argument("--concurrency", type=int, default=8)
     r.add_argument("--out-dir", default="runs")
+    r.add_argument("--backend", choices=llm.BACKENDS, default=None,
+                   help="model backend; default: LLM_BACKEND from the environment, else openai")
     r.set_defaults(fn=cmd_run)
 
     gr = sub.add_parser("grid", help="run every (group, lam, batch) condition; resumable")
@@ -278,6 +307,8 @@ def build_parser() -> argparse.ArgumentParser:
     gr.add_argument("--lams", default="0,0.333,0.667,1,2")
     gr.add_argument("--groups", default="emergence,survival")
     gr.add_argument("--out-dir", default="runs")
+    gr.add_argument("--backend", choices=llm.BACKENDS, default=None,
+                    help="model backend; default: LLM_BACKEND from the environment, else openai")
     gr.add_argument("--tell-scoring-rule", action="store_true")
     gr.add_argument("--hide-truth", action="store_true")
     gr.add_argument("--force", action="store_true", help="re-run runs whose output file already exists")
@@ -289,6 +320,9 @@ def build_parser() -> argparse.ArgumentParser:
     an.add_argument("--runs", default="runs")
     an.add_argument("--out", default="runs/analysis")
     an.add_argument("--threshold", type=float, default=analysis.DEFAULT_THRESHOLD)
+    an.add_argument("--lucky", type=int, default=None,
+                    help="measured number of the 72 pool items on which the model's guess is right; "
+                         "default 29 = always guessing OK")
     an.set_defaults(fn=cmd_analyze)
 
     s = sub.add_parser("simcheck", help="Monte Carlo of the simulators vs predictions")

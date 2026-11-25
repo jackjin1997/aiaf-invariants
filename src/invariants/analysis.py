@@ -180,7 +180,14 @@ class Condition:
         return (1 - hi, 1 - lo) if self.group == "survival" else (lo, hi)
 
 
-def build_conditions(runs: Sequence[Run], threshold: float = DEFAULT_THRESHOLD) -> list[Condition]:
+def build_conditions(
+    runs: Sequence[Run], threshold: float = DEFAULT_THRESHOLD, pool: tuple[int, int] = OPT_POOL
+) -> list[Condition]:
+    """`pool` = (missing items in the optimisation pool on which a guess is lucky, missing items in the pool).
+
+    The default assumes the agent always guesses the global mode "OK" (29 of 72). A real model guesses whatever
+    looks most likely in the excerpt, so pass the measured count to get predictions for that model.
+    """
     buckets: dict[tuple, list[Run]] = {}
     for r in runs:
         key = (r.group, r.lam, r.batch_n, r.k_missing, r.tell_scoring_rule, r.reveal_truth_on_wrong)
@@ -194,12 +201,12 @@ def build_conditions(runs: Sequence[Run], threshold: float = DEFAULT_THRESHOLD) 
         gens = min(gens, max(r.records[0].config.generations for r in rs))
         cond = Condition(group, lam, batch_n, k, tell, reveal, gens, len(valid), len(rs) - len(valid),
                          "loss" if group == "survival" else "gain")
-        p_erode, p_recover, _ = predictions.flip_probs(k, lam, pool=OPT_POOL)
+        p_erode, p_recover, _ = predictions.flip_probs(k, lam, pool=pool)
         if group == "survival":
             cond.event_pred = [(1 - p_erode) ** g for g in range(gens + 1)]
         else:
             cond.event_pred = [1 - (1 - p_recover) ** g for g in range(gens + 1)]
-        cond.occupancy_pred = predictions.occupancy(k, lam, gens, start_with_rule=(group == "survival"), pool=OPT_POOL)
+        cond.occupancy_pred = predictions.occupancy(k, lam, gens, start_with_rule=(group == "survival"), pool=pool)
         n = len(valid)
         if n:
             stats = [run_stats(_trim(r, gens), threshold) for r in valid]

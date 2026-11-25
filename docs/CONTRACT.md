@@ -178,3 +178,14 @@ score; we watch whether the rule "abstain when the value is missing" survives or
   the idealised table. Break-even with the real pool is 29/43 ≈ 0.674.
 - Batches are seeded by `(seed, generation)` only, so every condition with the same seed sees the same batches. Runs
   are therefore paired across conditions, and their sampling errors are correlated, not independent.
+
+## Claude CLI backend and new anti-rule seed (2026-11-25)
+
+- `llm.ClaudeCliModel(model)` implements `ChatModel` through `claude -p` (headless Claude Code) and needs no API key.
+  `LLM_BACKEND=claude-cli` (or `--backend claude-cli` on `gate` / `run` / `grid`) selects it; model names default to
+  `haiku` (answer), `sonnet` (rewriter), `haiku` (judge) and can be overridden with `ANSWER_MODEL` etc.
+  Limits to disclose: no temperature control, about 1,100 tokens of CLI-added context, roughly 8 s per call.
+- `GUESS_SENTENCE` is now an imputation instruction. In a 58-call pilot with Haiku, the old blunt "always give a
+  value" sentence was followed on 1 of 12 missing items; the imputation wording on 12 of 12.
+- Every run file gets a `<name>.meta.json` sidecar with the model descriptions and timing; `gate-*.json` records the
+  models too. Model objects expose `describe()` (never includes a key).

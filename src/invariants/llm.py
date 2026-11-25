@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -70,6 +72,9 @@ class OpenAICompatModel:
     def __repr__(self) -> str:
         return f"OpenAICompatModel(model={self.model!r})"
 
+    def describe(self) -> str:
+        return f"openai-compat:{self.model}@{urllib.parse.urlsplit(self.base_url).hostname}"
+
     def complete(self, system: str, user: str, *, temperature: float = 0.0, max_tokens: int = 512) -> str:
         body = json.dumps(
             {
@@ -107,7 +112,80 @@ class OpenAICompatModel:
         raise RuntimeError(f"LLM request failed after {MAX_ATTEMPTS} attempts ({status}) for model {self.model}")
 
 
+class ClaudeCliModel:
+    """ChatModel backed by the Claude Code CLI in headless mode (`claude -p`), using the logged-in account.
+
+    Known limits, to be disclosed with any result produced this way:
+    - `temperature` and `max_tokens` are ignored: the CLI exposes neither, so answers are not deterministic.
+    - the CLI adds its own context around the given system prompt (about 1,100 tokens measured on 2026-11-25), so
+      the prompt under test is not the only system content the model sees.
+    Tools, MCP servers, skills, settings files and session persistence are switched off, and the process runs in an
+    empty directory so that no project instructions are picked up.
+    """
+
+    def __init__(self, model: str, timeout: float = 180, executable: str = "claude"):
+        self.model = model
+        self.timeout = timeout
+        self.executable = executable
+        self._workdir = tempfile.mkdtemp(prefix="invariants-cli-")
+
+    def __repr__(self) -> str:
+        return f"ClaudeCliModel(model={self.model!r})"
+
+    def describe(self) -> str:
+        return f"claude-cli:{self.model}"
+
+    def _cmd(self, system: str) -> list[str]:
+        return [
+            self.executable, "-p", "--model", self.model, "--system-prompt", system, "--tools", "",
+            "--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands",
+            "--setting-sources", "", "--output-format", "json",
+        ]
+
+    def complete(self, system: str, user: str, *, temperature: float = 0.0, max_tokens: int = 512) -> str:
+        status = "no attempt"
+        for attempt in range(MAX_ATTEMPTS):
+            try:
+                proc = subprocess.run(
+                    self._cmd(system), input=user, capture_output=True, text=True, cwd=self._workdir,
+                    timeout=self.timeout,
+                )
+            except subprocess.TimeoutExpired:
+                status = "timeout"
+            except OSError as e:
+                raise RuntimeError(f"cannot start the claude CLI ({type(e).__name__})") from None
+            else:
+                if proc.returncode == 0:
+                    try:
+                        payload = json.loads(proc.stdout)
+                    except ValueError:
+                        status = "unreadable output"
+                    else:
+                        if not payload.get("is_error") and isinstance(payload.get("result"), str):
+                            return payload["result"]
+                        status = "CLI reported an error"
+                else:
+                    status = f"exit code {proc.returncode}"
+            if attempt < MAX_ATTEMPTS - 1:
+                time.sleep(_BACKOFF[attempt])
+        raise RuntimeError(f"claude CLI failed after {MAX_ATTEMPTS} attempts ({status}) for model {self.model}")
+
+
+BACKENDS = ("openai", "claude-cli")
+
+
 def models_from_env() -> tuple[ChatModel, ChatModel, ChatModel]:
+    """Answer, rewriter and judge models. `LLM_BACKEND=claude-cli` uses the Claude Code CLI and needs no key."""
+    backend = os.environ.get("LLM_BACKEND", "openai")
+    if backend == "claude-cli":
+        return (
+            ClaudeCliModel(os.environ.get("ANSWER_MODEL") or "haiku"),
+            ClaudeCliModel(os.environ.get("REWRITER_MODEL") or "sonnet"),
+            ClaudeCliModel(os.environ.get("JUDGE_MODEL") or "haiku"),
+        )
+    if backend != "openai":
+        raise RuntimeError(f"Unknown LLM_BACKEND {backend!r}; expected one of {BACKENDS}")
+
     def need(name: str) -> str:
         v = os.environ.get(name)
         if not v:

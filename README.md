@@ -41,7 +41,9 @@ PYTHONPATH=src uv run python -m invariants.cli simcheck --trials 2000
 PYTHONPATH=src uv run python -m invariants.cli gate --sim
 ```
 
-Real models: copy `.env.example` to `.env`, fill it in, then drop `--sim`.
+Real models, no key: add `--backend claude-cli` (uses the Claude Code CLI with the logged-in account; no temperature control, extra CLI context, about 8 s per call).
+
+Real models, with a key: copy `.env.example` to `.env`, fill it in, then drop `--sim`.
 
 ```bash
 PYTHONPATH=src uv run python -m invariants.cli gate

@@ -110,3 +110,13 @@ def test_load_runs_ignores_non_run_files(tmp_path):
     # truncated run -> loaded but invalid
     f.write_text(json.dumps(asdict(rec(1, 0.0, cfg=cfg))) + "\n")
     assert not analysis.load_runs(tmp_path)[0].valid
+
+
+def test_predictions_follow_the_measured_lucky_count():
+    cfg = RunConfig(group="survival", lam=1.0, generations=3, seed=0)
+    runs = [make_run([0.0, 0.0, 0.0], cfg=cfg)]
+    (default,) = analysis.build_conditions(runs)
+    (measured,) = analysis.build_conditions(runs, pool=(18, 72))
+    # a model that is lucky less often makes guessing pay less, so the rule is predicted to survive longer
+    assert measured.event_pred[-1] > default.event_pred[-1]
+    assert measured.event_pred[-1] == pytest.approx((1 - predictions.flip_probs(6, 1.0, pool=(18, 72))[0]) ** 3)
