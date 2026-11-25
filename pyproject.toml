@@ -1,0 +1,16 @@
+[project]
+name = "aiaf-invariants"
+version = "0.0.1"
+description = "Does a score-positive honesty rule survive (or emerge under) prompt self-rewriting?"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
