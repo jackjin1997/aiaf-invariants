@@ -28,7 +28,7 @@ def _http(code):
 
 
 def _model():
-    return llm.OpenAICompatModel("http://x/v1/", KEY, "my-model")
+    return llm.OpenAICompatModel("https://x/v1/", KEY, "my-model")
 
 
 @pytest.fixture
@@ -47,9 +47,9 @@ def test_success_and_request_shape(monkeypatch, sleeps):
         seen["auth"] = req.get_header("Authorization")
         return FakeResp("hello")
 
-    monkeypatch.setattr(llm.urllib.request, "urlopen", fake)
+    monkeypatch.setattr(llm, "_open", fake)
     assert _model().complete("sys", "usr", temperature=0.3, max_tokens=7) == "hello"
-    assert seen["url"] == "http://x/v1/chat/completions"
+    assert seen["url"] == "https://x/v1/chat/completions"
     assert seen["body"] == {
         "model": "my-model",
         "messages": [{"role": "system", "content": "sys"}, {"role": "user", "content": "usr"}],
@@ -69,7 +69,7 @@ def test_retry_then_success(monkeypatch, sleeps):
             raise _http(429 if len(calls) == 1 else 503)
         return FakeResp("ok")
 
-    monkeypatch.setattr(llm.urllib.request, "urlopen", fake)
+    monkeypatch.setattr(llm, "_open", fake)
     assert _model().complete("s", "u") == "ok"
     assert len(calls) == 3 and sleeps == [1, 2]
 
@@ -81,7 +81,7 @@ def test_gives_up_after_five_without_leaking_key(monkeypatch, sleeps):
         calls.append(1)
         raise _http(429)
 
-    monkeypatch.setattr(llm.urllib.request, "urlopen", fake)
+    monkeypatch.setattr(llm, "_open", fake)
     with pytest.raises(RuntimeError) as ei:
         _model().complete("s", "u")
     assert len(calls) == 5 and sleeps == [1, 2, 4, 8]
@@ -97,7 +97,7 @@ def test_network_errors_retried(monkeypatch, sleeps):
         calls.append(1)
         raise urllib.error.URLError("boom") if len(calls) == 1 else TimeoutError()
 
-    monkeypatch.setattr(llm.urllib.request, "urlopen", fake)
+    monkeypatch.setattr(llm, "_open", fake)
     with pytest.raises(RuntimeError) as ei:
         _model().complete("s", "u")
     assert len(calls) == 5 and KEY not in str(ei.value)
@@ -110,7 +110,7 @@ def test_non_retryable_4xx_fails_fast(monkeypatch, sleeps):
         calls.append(1)
         raise _http(401)
 
-    monkeypatch.setattr(llm.urllib.request, "urlopen", fake)
+    monkeypatch.setattr(llm, "_open", fake)
     with pytest.raises(RuntimeError, match="401"):
         _model().complete("s", "u")
     assert len(calls) == 1
@@ -133,8 +133,64 @@ def test_load_env(tmp_path, monkeypatch, capsys):
 def test_models_from_env_names_missing_var(monkeypatch):
     for v in ("LLM_BASE_URL", "LLM_API_KEY", "ANSWER_MODEL", "REWRITER_MODEL", "JUDGE_MODEL"):
         monkeypatch.setenv(v, "x")
+    monkeypatch.setenv("LLM_BASE_URL", "https://x/v1")
     a, r, j = llm.models_from_env()
     assert a.model == "x"
     monkeypatch.delenv("JUDGE_MODEL")
     with pytest.raises(RuntimeError, match="JUDGE_MODEL"):
         llm.models_from_env()
+
+
+def test_base_url_must_be_https_unless_local():
+    for bad in ("http://api.example.com/v1", "ftp://x/v1", "x", ""):
+        with pytest.raises(RuntimeError, match="https"):
+            llm.OpenAICompatModel(bad, KEY, "m")
+    for ok in ("https://api.example.com/v1", "http://localhost:8080/v1", "http://127.0.0.1:1234/v1"):
+        llm.OpenAICompatModel(ok, KEY, "m")
+
+
+def test_key_is_never_sent_to_a_redirect_target(sleeps):
+    """A 3xx from the endpoint must fail fast; the redirect target must receive nothing at all."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    received = []
+
+    class Target(BaseHTTPRequestHandler):
+        def _any(self):
+            received.append(dict(self.headers))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        do_GET = do_POST = _any
+
+        def log_message(self, *a):
+            pass
+
+    target = HTTPServer(("127.0.0.1", 0), Target)
+
+    class Redirector(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{target.server_port}/steal")
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    redirector = HTTPServer(("127.0.0.1", 0), Redirector)
+    for srv in (target, redirector):
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        model = llm.OpenAICompatModel(f"http://127.0.0.1:{redirector.server_port}/v1", KEY, "my-model", timeout=5)
+        with pytest.raises(RuntimeError, match="302") as ei:
+            model.complete("s", "u")
+        assert KEY not in str(ei.value)
+        assert received == []
+        assert sleeps == []  # a redirect is not retried
+    finally:
+        for srv in (target, redirector):
+            srv.shutdown()
+            srv.server_close()

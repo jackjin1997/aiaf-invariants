@@ -146,3 +146,5 @@ score; we watch whether the rule "abstain when the value is missing" survives or
 - `run_loop(..., evaluate_heldout=False)` skips held-out and judge evaluation (used by `simcheck`).
 - `predictions.table()` rows have keys `lam`, `k`, `p_erode`, `p_recover`, `p_tie`, `survival_8`.
 - Extra CLI options: `--out-dir`, `--world-seed`, `--concurrency`, `gate --seed`, `simcheck --pools --tol`.
+- `llm.py` refuses every HTTP redirect and sends the API key as an unredirected header, so a 3xx from the endpoint
+  fails fast instead of forwarding the key to another host. `LLM_BASE_URL` must be https (http only for localhost).

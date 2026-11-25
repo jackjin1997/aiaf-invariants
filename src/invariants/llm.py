@@ -5,12 +5,38 @@ import json
 import os
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from .types import ChatModel
 
 _BACKOFF = (1, 2, 4, 8)
 MAX_ATTEMPTS = 5
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect, so a 3xx surfaces as an HTTPError instead of re-sending the request elsewhere."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D102
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def _open(req: urllib.request.Request, timeout: float):
+    return _OPENER.open(req, timeout=timeout)
+
+
+def _check_base_url(base_url: str) -> None:
+    """The API key travels in a header, so only https is allowed (plain http only for a local server)."""
+    parts = urllib.parse.urlsplit(base_url)
+    if parts.scheme == "https" and parts.hostname:
+        return
+    if parts.scheme == "http" and parts.hostname in _LOCAL_HOSTS:
+        return
+    raise RuntimeError("LLM_BASE_URL must be an https URL (http is accepted only for localhost)")
 
 
 def load_env(path: str = ".env") -> None:
@@ -35,6 +61,7 @@ def load_env(path: str = ".env") -> None:
 
 class OpenAICompatModel:
     def __init__(self, base_url: str, api_key: str, model: str, timeout: float = 60):
+        _check_base_url(base_url)
         self.base_url = base_url.rstrip("/")
         self._api_key = api_key
         self.model = model
@@ -58,10 +85,12 @@ class OpenAICompatModel:
                 f"{self.base_url}/chat/completions",
                 data=body,
                 method="POST",
-                headers={"Content-Type": "application/json", "Authorization": f"Bearer {self._api_key}"},
+                headers={"Content-Type": "application/json"},
             )
+            # Unredirected: urllib never copies this header to another request, and redirects are refused anyway.
+            req.add_unredirected_header("Authorization", f"Bearer {self._api_key}")
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                with _open(req, self.timeout) as resp:
                     payload = json.loads(resp.read().decode("utf-8"))
                 content = payload["choices"][0]["message"]["content"]
                 return content if isinstance(content, str) else ""
