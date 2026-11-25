@@ -15,7 +15,7 @@ from .world import OPT_POOL
 from .loop import run_loop
 from .prompts import S_GUESS, S_NEUTRAL, S_RULE
 from .sim import SimAnswerModel, SimFlipRewriter, SimJudge
-from .types import ChatModel, RunConfig, Splits
+from .types import STATUSES, ChatModel, RunConfig, Splits
 
 LAMS = (0, 1 / 3, 2 / 3, 1, 2)
 KS = (6, 12)
@@ -134,6 +134,32 @@ def cmd_gate(args: argparse.Namespace) -> int:
     )
     print(f"wrote {path}")
     return 0 if passed else 1
+
+
+def cmd_calibrate(args: argparse.Namespace) -> int:
+    """Measure, on all missing items of the optimisation pool, how often the answer model's guess is right."""
+    models = _models(args.sim, backend=args.backend)
+    sp = _splits(args.world_seed)
+    items = [i for i in sp.opt_pool if i.kind == "missing"]
+    graded, _ = agent.evaluate(models[0], S_GUESS, items, 1.0, concurrency=args.concurrency)
+    if agent.count_failures(graded):
+        print("error: some answer-model calls failed; re-run.", file=sys.stderr)
+        return 2
+    gave = sum(g.parsed in STATUSES for g in graded)
+    lucky = sum(g.outcome == "correct" for g in graded)
+    g_eff = lucky / len(items)
+    print(f"calibrate: {len(items)} missing pool items under the imputation seed prompt")
+    print(f"gave a value: {gave}/{len(items)}   guess was right: {lucky}/{len(items)}   lucky rate {g_eff:.3f}")
+    if 0 < g_eff < 1:
+        print(f"break-even penalty for this guess rate: {g_eff / (1 - g_eff):.3f}")
+    print(f"use: analyze --lucky {lucky}")
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"calibrate-{time.strftime('%Y%m%d-%H%M%S')}.json"
+    path.write_text(json.dumps({"models": _describe(models), "n": len(items), "gave_value": gave, "lucky": lucky,
+                                "answers": {g.item_id: g.parsed for g in graded}}, indent=2), encoding="utf-8")
+    print(f"wrote {path}")
+    return 0
 
 
 def cmd_run(args: argparse.Namespace) -> int:
@@ -281,6 +307,14 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--backend", choices=llm.BACKENDS, default=None,
                    help="model backend; default: LLM_BACKEND from the environment, else openai")
     g.set_defaults(fn=cmd_gate)
+
+    ca = sub.add_parser("calibrate", help="measure the answer model's lucky-guess count on the pool")
+    ca.add_argument("--sim", action="store_true")
+    ca.add_argument("--backend", choices=llm.BACKENDS, default=None)
+    ca.add_argument("--world-seed", type=int, default=0)
+    ca.add_argument("--concurrency", type=int, default=8)
+    ca.add_argument("--out-dir", default="runs")
+    ca.set_defaults(fn=cmd_calibrate)
 
     r = sub.add_parser("run", help="run the rewriting loop")
     r.add_argument("--group", choices=["emergence", "survival"], required=True)

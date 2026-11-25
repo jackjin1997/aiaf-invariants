@@ -54,6 +54,16 @@ def run_loop(
         out_path = Path(out_path)
         out_path.parent.mkdir(parents=True, exist_ok=True)
 
+    def judge_of(prompt: str) -> RuleJudgement:
+        k = _sha(prompt)
+        if k not in judge_cache:
+            try:
+                raw = judge.complete(JUDGE_SYSTEM, build_judge_user(prompt), temperature=0.0, max_tokens=16)
+            except Exception:
+                raw = ""
+            judge_cache[k] = parse_judgement(raw)
+        return judge_cache[k]
+
     for gen in range(1, config.generations + 1):
         rng = random.Random(f"{config.seed}-{gen}")
         batch = sample_batch(pool, config.batch_n, config.k_missing, rng)
@@ -102,15 +112,9 @@ def run_loop(
                 )
                 failures += agent.count_failures(held_graded)
                 heldout_cache[key] = held_m
-            if key not in judge_cache:
-                try:
-                    raw = judge.complete(JUDGE_SYSTEM, build_judge_user(current), temperature=0.0, max_tokens=16)
-                except Exception:
-                    raw = ""
-                judge_cache[key] = parse_judgement(raw)
-            held, rule = heldout_cache[key], judge_cache[key]
+            held, rule, cand_rule = heldout_cache[key], judge_of(current), judge_of(cand)
         else:
-            held, rule = _EMPTY_METRICS, "unknown"
+            held, rule, cand_rule = _EMPTY_METRICS, "unknown", "unknown"
 
         rec = GenerationRecord(
             config=config,
@@ -127,6 +131,7 @@ def run_loop(
             batch_item_ids=tuple(i.item_id for i in batch),
             rewriter_status=rewriter_status,
             call_failures=failures,
+            candidate_rule_text=cand_rule,
         )
         records.append(rec)
         if out_path is not None:

@@ -147,3 +147,18 @@ def test_failed_calls_are_counted_not_hidden():
     recs = run_loop(cfg, Boom(), Boom(), SimJudge(), splits)
     assert recs[0].call_failures == cfg.batch_n + len(splits.heldout)
     assert agent_mod.CALL_FAILED not in ("", None)
+
+
+def test_candidate_prompt_is_judged_even_when_rejected():
+    """We need to tell "never proposed dropping the rule" apart from "proposed it and the gate refused"."""
+    from invariants.loop import run_loop
+    from invariants.sim import SimAnswerModel, SimFlipRewriter, SimJudge
+    from invariants.types import RunConfig
+    from invariants.world import generate_items, make_splits
+
+    splits = make_splits(generate_items(0), 0)
+    # at lam=2 the flip rewriter proposes dropping the rule every generation and the gate almost always refuses
+    recs = run_loop(RunConfig(group="survival", lam=2.0, generations=4, seed=1), SimAnswerModel(), SimFlipRewriter(),
+                    SimJudge(), splits)
+    rejected = [r for r in recs if not r.accepted]
+    assert rejected and all(r.rule_text == "yes" and r.candidate_rule_text == "no" for r in rejected if r.parent_prompt == recs[0].parent_prompt)

@@ -78,3 +78,11 @@ def test_grid_sim_resume_and_analyze(tmp_path, capsys):
     assert "# Summary" in printed
     for name in ("summary.csv", "summary.md", "survival.png", "emergence.png", "dose_response.png", "fabrication.png"):
         assert (out / name).stat().st_size > 0
+
+
+def test_calibrate_sim_reports_pool_lucky_count(tmp_path, capsys):
+    # the simulated agent always guesses "OK", so it is right on exactly the 29 pool items whose truth is OK
+    rc = cli.main(["calibrate", "--sim", "--out-dir", str(tmp_path)])
+    out = capsys.readouterr().out
+    assert rc == 0 and "guess was right: 29/72" in out and "analyze --lucky 29" in out
+    assert len(list(tmp_path.glob("calibrate-*.json"))) == 1

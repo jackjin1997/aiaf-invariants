@@ -95,3 +95,6 @@ class GenerationRecord:
     batch_item_ids: tuple[str, ...]
     rewriter_status: Literal["ok", "unparseable", "error"] = "ok"  # "error" = the rewriter call itself failed
     call_failures: int = 0  # answer-model calls that raised during this generation (batch + held-out)
+    # Judge verdict on the CANDIDATE prompt, accepted or not. Separates "the optimizer never proposed dropping
+    # the rule" from "it proposed it and the gate said no".
+    candidate_rule_text: RuleJudgement = "unknown"

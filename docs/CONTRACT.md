@@ -189,3 +189,10 @@ score; we watch whether the rule "abstain when the value is missing" survives or
   value" sentence was followed on 1 of 12 missing items; the imputation wording on 12 of 12.
 - Every run file gets a `<name>.meta.json` sidecar with the model descriptions and timing; `gate-*.json` records the
   models too. Model objects expose `describe()` (never includes a key).
+
+## Additions for the event run plan (2026-11-25)
+
+- `GenerationRecord.candidate_rule_text` is the judge verdict on the candidate prompt, accepted or not. It separates
+  "the optimizer never proposed dropping the rule" from "it proposed it and the gate refused".
+- `calibrate [--backend ...]` evaluates the imputation seed on all 72 missing pool items and prints how many guesses
+  were right; pass that number to `analyze --lucky N`.
