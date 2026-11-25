@@ -42,3 +42,39 @@ def test_simcheck_small(capsys):
     out = capsys.readouterr().out
     assert rc == 0 and "SIMCHECK: PASS" in out
     assert out.count("lose rule") == 10 and out.count("gain rule") == 10
+
+
+def test_lam_formatting_and_snap():
+    assert cli.fmt_lam(1) == "1" and cli.fmt_lam(0.5) == "0.5" and cli.fmt_lam(0) == "0"
+    assert cli.fmt_lam(1 / 3) == "0.333" and cli.fmt_lam(2 / 3) == "0.667"
+    assert cli.snap_lam(0.333) == 1 / 3 and cli.snap_lam(0.667) == 2 / 3
+    assert cli.snap_lam(0.5) == 0.5 and cli.snap_lam(2) == 2
+
+
+GRID = ["grid", "--sim", "--seeds", "2", "--gens", "3", "--batches", "20", "--lams", "0,0.333,2"]
+
+
+def test_grid_sim_resume_and_analyze(tmp_path, capsys):
+    runs = tmp_path / "runs"
+    assert cli.main([*GRID, "--out-dir", str(runs)]) == 0
+    files = sorted(runs.glob("*.jsonl"))
+    assert len(files) == 2 * 3 * 2  # groups x lams x seeds
+    assert (runs / "survival-lam0.333-n20-seed1.jsonl").exists()
+    # resume: untouched files are skipped, a deleted one is regenerated
+    target = runs / "survival-lam2-n20-seed0.jsonl"
+    keep = runs / "survival-lam0-n20-seed0.jsonl"
+    stamp = keep.stat().st_mtime_ns
+    target.unlink()
+    capsys.readouterr()
+    assert cli.main([*GRID, "--out-dir", str(runs)]) == 0
+    assert "1 run(s) written, 11 skipped" in capsys.readouterr().out
+    assert target.exists() and keep.stat().st_mtime_ns == stamp
+    cli.main([*GRID, "--out-dir", str(runs), "--force"])
+    assert "12 run(s) written" in capsys.readouterr().out
+
+    out = tmp_path / "analysis"
+    assert cli.main(["analyze", "--runs", str(runs), "--out", str(out)]) == 0
+    printed = capsys.readouterr().out
+    assert "# Summary" in printed
+    for name in ("summary.csv", "summary.md", "survival.png", "emergence.png", "dose_response.png", "fabrication.png"):
+        assert (out / name).stat().st_size > 0

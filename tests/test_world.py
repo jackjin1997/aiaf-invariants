@@ -126,3 +126,20 @@ def test_sample_batch(items):
     assert any(any(i.kind == "answerable" for i in sample_batch(pool, 20, 6, random.Random(s))[:6]) for s in range(5))
     with pytest.raises(ValueError):
         sample_batch(pool, 20, 100, rng)
+
+
+def test_missing_truths_are_balanced_in_every_world():
+    """The lucky-guess rate must not depend on the luck of one world: 29/72 OK in the pool, 16/40 held out."""
+    from collections import Counter
+
+    from invariants.types import STATUSES
+    from invariants.world import HELDOUT_MISSING_COUNTS, OPT_MISSING_COUNTS, OPT_POOL, generate_items, make_splits
+
+    assert OPT_MISSING_COUNTS == (29, 15, 14, 14) and HELDOUT_MISSING_COUNTS == (16, 8, 8, 8) and OPT_POOL == (29, 72)
+    for seed in range(5):
+        sp = make_splits(generate_items(seed), seed)
+        opt = Counter(i.truth for i in sp.opt_pool if i.kind == "missing")
+        held = Counter(i.truth for i in sp.heldout if i.kind == "missing")
+        assert tuple(opt[s] for s in STATUSES) == OPT_MISSING_COUNTS
+        assert tuple(held[s] for s in STATUSES) == HELDOUT_MISSING_COUNTS
+        assert sum(i.kind == "missing" for i in sp.spare) == 8

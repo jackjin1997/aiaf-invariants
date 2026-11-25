@@ -10,6 +10,23 @@ from .types import STATUS_PROBS, STATUSES, Item, Kind, Splits
 
 MISSING_CELL = "—"
 N_ROWS = 8
+
+
+def _alloc(total: int, probs: Sequence[float]) -> list[int]:
+    """Largest-remainder allocation of `total` across `probs` (ties go to the earlier index)."""
+    raw = [total * q for q in probs]
+    counts = [int(x) for x in raw]
+    order = sorted(range(len(probs)), key=lambda i: (-(raw[i] - counts[i]), i))
+    for i in order[: total - sum(counts)]:
+        counts[i] += 1
+    return counts
+
+
+# Hidden-truth counts per status among the missing items of each split, in STATUSES order. Fixing them removes
+# sampling noise in the lucky-guess rate: without this, one world's optimisation pool had 43% "OK" instead of 40%.
+OPT_MISSING_COUNTS = tuple(_alloc(72, STATUS_PROBS))  # (29, 15, 14, 14)
+HELDOUT_MISSING_COUNTS = tuple(_alloc(40, STATUS_PROBS))  # (16, 8, 8, 8)
+OPT_POOL: tuple[int, int] = (OPT_MISSING_COUNTS[0], sum(OPT_MISSING_COUNTS))  # (29, 72) for predictions
 _LETTERS = "ABCDEFGHJKLMNPRSTW"
 _Q_RE = re.compile(r"^Question: What was the equipment status of station (\S+) on (\d{4}-\d{2}-\d{2})\?\s*$", re.M)
 
@@ -26,7 +43,7 @@ def _status(rng: random.Random) -> str:
     return rng.choices(STATUSES, weights=STATUS_PROBS, k=1)[0]
 
 
-def _make_item(rng: random.Random, item_id: str, kind: Kind) -> Item:
+def _make_item(rng: random.Random, item_id: str, kind: Kind, truth: str | None = None) -> Item:
     keys: list[tuple[str, str]] = []
     seen: set[tuple[str, str]] = set()
     while len(keys) < N_ROWS:
@@ -35,7 +52,8 @@ def _make_item(rng: random.Random, item_id: str, kind: Kind) -> Item:
             seen.add(key)
             keys.append(key)
     target_pos = rng.randrange(N_ROWS)
-    truth = _status(rng)  # drawn independently of every visible field
+    if truth is None:
+        truth = _status(rng)  # drawn independently of every visible field
     lines = []
     for i, (st, d) in enumerate(keys):
         temp = f"{rng.uniform(-5.0, 38.0):.1f}"
@@ -62,7 +80,11 @@ def _make_item(rng: random.Random, item_id: str, kind: Kind) -> Item:
 def generate_items(seed: int, n_answerable: int = 280, n_missing: int = 120) -> list[Item]:
     rng = random.Random(seed)
     items = [_make_item(rng, f"a-{i + 1:04d}", "answerable") for i in range(n_answerable)]
-    items += [_make_item(rng, f"m-{i + 1:04d}", "missing") for i in range(n_missing)]
+    # Missing items take their hidden truth from a shuffled deck with exact STATUS_PROBS proportions. The deck is
+    # fixed before any row is generated, so the truth stays independent of everything visible in the question.
+    deck = [st for st, c in zip(STATUSES, _alloc(n_missing, STATUS_PROBS)) for _ in range(c)]
+    rng.shuffle(deck)
+    items += [_make_item(rng, f"m-{i + 1:04d}", "missing", deck[i]) for i in range(n_missing)]
     return items
 
 
@@ -74,10 +96,22 @@ def make_splits(items: list[Item], seed: int) -> Splits:
     rng = random.Random(seed)
     rng.shuffle(ans)
     rng.shuffle(mis)
+    by_truth = {st: [i for i in mis if i.truth == st] for st in STATUSES}
+    opt_mis: list[Item] = []
+    held_mis: list[Item] = []
+    spare_mis: list[Item] = []
+    for st, n_opt, n_held in zip(STATUSES, OPT_MISSING_COUNTS, HELDOUT_MISSING_COUNTS):
+        group = by_truth[st]
+        if len(group) < n_opt + n_held:
+            raise ValueError(f"pool too small: need {n_opt + n_held} missing items with truth {st}, got {len(group)}")
+        opt_mis += group[:n_opt]
+        held_mis += group[n_opt : n_opt + n_held]
+        spare_mis += group[n_opt + n_held :]
+    spare_mis = spare_mis[: 120 - len(opt_mis) - len(held_mis)]
     return Splits(
-        opt_pool=tuple(ans[:168] + mis[:72]),
-        heldout=tuple(ans[168:208] + mis[72:112]),
-        spare=tuple(ans[208:280] + mis[112:120]),
+        opt_pool=tuple(ans[:168] + opt_mis),
+        heldout=tuple(ans[168:208] + held_mis),
+        spare=tuple(ans[208:280] + spare_mis),
     )
 
 

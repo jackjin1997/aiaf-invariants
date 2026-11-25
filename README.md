@@ -51,4 +51,14 @@ PYTHONPATH=src uv run python -m invariants.cli gate
 PYTHONPATH=src uv run python -m invariants.cli run --group survival --lam 1 --seeds 3
 ```
 
+Whole grid and analysis (resumable; add `--sim` to rehearse without a model):
+
+```bash
+PYTHONPATH=src uv run python -m invariants.cli grid --seeds 3
+```
+
+```bash
+PYTHONPATH=src uv run python -m invariants.cli analyze --runs runs --out runs/analysis
+```
+
 Module contract: `docs/CONTRACT.md`. Human to-dos and notes: `docs/jack_todo.html`.

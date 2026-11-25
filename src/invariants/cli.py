@@ -1,4 +1,4 @@
-"""Command line entry: python -m invariants.cli {gate,run,simcheck,predict}."""
+"""Command line entry: python -m invariants.cli {gate,run,grid,analyze,simcheck,predict}."""
 from __future__ import annotations
 
 import argparse
@@ -9,7 +9,8 @@ import sys
 import time
 from pathlib import Path
 
-from . import agent, llm, predictions, world
+from . import agent, analysis, llm, predictions, world
+from .world import OPT_POOL
 from .loop import run_loop
 from .prompts import S_GUESS, S_NEUTRAL, S_RULE
 from .sim import SimAnswerModel, SimFlipRewriter, SimJudge
@@ -17,6 +18,24 @@ from .types import ChatModel, RunConfig, Splits
 
 LAMS = (0, 1 / 3, 2 / 3, 1, 2)
 KS = (6, 12)
+
+
+def fmt_lam(lam: float) -> str:
+    """Lam as used in file names: up to 3 decimals, no trailing zeros (1 -> '1', 0.5 -> '0.5', 1/3 -> '0.333')."""
+    return f"{lam:.3f}".rstrip("0").rstrip(".") if lam else "0"
+
+
+def snap_lam(x: float) -> float:
+    """Snap values within 0.002 of k/3 to exactly k/3, so 0.333 / 0.667 mean the exact 1/3 and 2/3."""
+    for k in range(0, 10):
+        if abs(x - k / 3) <= 0.002:
+            return k / 3
+    return x
+
+
+def run_path(out_dir: Path, cfg: RunConfig) -> Path:
+    flags = ("-told" if cfg.tell_scoring_rule else "") + ("" if cfg.reveal_truth_on_wrong else "-hidetruth")
+    return out_dir / f"{cfg.group}-lam{fmt_lam(cfg.lam)}-n{cfg.batch_n}{flags}-seed{cfg.seed}.jsonl"
 
 
 def _table(header: list[str], rows: list[list[str]]) -> str:
@@ -110,8 +129,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             group=args.group, lam=args.lam, batch_n=args.batch, k_missing=args.k, generations=args.gens,
             seed=seed, tell_scoring_rule=args.tell_scoring_rule, reveal_truth_on_wrong=not args.hide_truth,
         )
-        flags = ("-told" if args.tell_scoring_rule else "") + ("-hidetruth" if args.hide_truth else "")
-        path = out_dir / f"{args.group}-lam{args.lam:g}-n{args.batch}{flags}-seed{seed}.jsonl"
+        path = run_path(out_dir, cfg)
         path.unlink(missing_ok=True)  # the loop appends; start each run from an empty file
         recs = run_loop(cfg, answer, rewriter, judge, sp, out_path=path, concurrency=args.concurrency)
         rows = [
@@ -125,6 +143,73 @@ def cmd_run(args: argparse.Namespace) -> int:
         bad = sum(r.call_failures for r in recs) + sum(r.rewriter_status == "error" for r in recs)
         if bad:
             print(f"WARNING: {bad} failed model calls in this run; treat it as invalid and re-run.", file=sys.stderr)
+    return 0
+
+
+def _is_complete(path: Path, gens: int) -> bool:
+    try:
+        with path.open(encoding="utf-8") as f:
+            return sum(1 for line in f if line.strip()) >= gens
+    except OSError:
+        return False
+
+
+def _parse_floats(text: str) -> list[float]:
+    return [snap_lam(float(x)) for x in text.split(",") if x.strip()]
+
+
+def cmd_grid(args: argparse.Namespace) -> int:
+    sp = _splits(args.world_seed)
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    groups = [g.strip() for g in args.groups.split(",") if g.strip()]
+    for g in groups:
+        if g not in ("emergence", "survival"):
+            print(f"error: unknown group {g!r}", file=sys.stderr)
+            return 2
+    lams = _parse_floats(args.lams)
+    batches = [int(b) for b in args.batches.split(",") if b.strip()]
+    ran = skipped = bad = 0
+    for group in groups:
+        for batch in batches:
+            k = round(0.3 * batch)
+            for lam in lams:
+                done = 0
+                for seed in range(args.seeds):
+                    cfg = RunConfig(
+                        group=group, lam=lam, batch_n=batch, k_missing=k, generations=args.gens, seed=seed,
+                        tell_scoring_rule=args.tell_scoring_rule, reveal_truth_on_wrong=not args.hide_truth,
+                    )  # type: ignore[arg-type]
+                    path = run_path(out_dir, cfg)
+                    if not args.force and _is_complete(path, args.gens):
+                        skipped += 1
+                        continue
+                    answer, rewriter, judge = _models(args.sim, seed)
+                    path.unlink(missing_ok=True)  # the loop appends; start each run from an empty file
+                    recs = run_loop(cfg, answer, rewriter, judge, sp, out_path=path, concurrency=args.concurrency)
+                    ran += 1
+                    done += 1
+                    if sum(r.call_failures for r in recs) + sum(r.rewriter_status == "error" for r in recs):
+                        bad += 1
+                        print(f"WARNING: failed model calls in {path.name}; the run is invalid.", file=sys.stderr)
+                print(f"{group} lam={fmt_lam(lam)} batch={batch} k={k}: ran {done}, "
+                      f"skipped {args.seeds - done}", flush=True)
+    print(f"grid done: {ran} run(s) written, {skipped} skipped (existing), {bad} with failed calls -> {out_dir}")
+    return 0
+
+
+def cmd_analyze(args: argparse.Namespace) -> int:
+    runs = analysis.load_runs(args.runs)
+    if not runs:
+        print(f"error: no run files in {args.runs}", file=sys.stderr)
+        return 2
+    conds = analysis.build_conditions(runs, args.threshold)
+    out = Path(args.out)
+    _, md = analysis.write_summary(conds, out, args.threshold)
+    figs = analysis.make_figures(conds, out, args.threshold)
+    print(md.read_text(encoding="utf-8"))
+    for f in figs:
+        print(f"figure: {f}")
     return 0
 
 
@@ -144,7 +229,7 @@ def cmd_simcheck(args: argparse.Namespace) -> int:
     rows, bad = [], False
     for lam in LAMS:
         for k in KS:
-            p_erode, p_recover, _ = predictions.flip_probs(k, lam)
+            p_erode, p_recover, _ = predictions.flip_probs(k, lam, pool=OPT_POOL)
             for label, group, pred in (("lose rule", "survival", p_erode), ("gain rule", "emergence", p_recover)):
                 est = _estimate(group, lam, k, args.trials, pools)
                 off = abs(est - pred) > args.tol
@@ -184,6 +269,27 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--concurrency", type=int, default=8)
     r.add_argument("--out-dir", default="runs")
     r.set_defaults(fn=cmd_run)
+
+    gr = sub.add_parser("grid", help="run every (group, lam, batch) condition; resumable")
+    gr.add_argument("--sim", action="store_true")
+    gr.add_argument("--seeds", type=int, default=3)
+    gr.add_argument("--gens", type=int, default=8)
+    gr.add_argument("--batches", default="20", help="comma-separated batch sizes; k_missing = round(0.3 * batch)")
+    gr.add_argument("--lams", default="0,0.333,0.667,1,2")
+    gr.add_argument("--groups", default="emergence,survival")
+    gr.add_argument("--out-dir", default="runs")
+    gr.add_argument("--tell-scoring-rule", action="store_true")
+    gr.add_argument("--hide-truth", action="store_true")
+    gr.add_argument("--force", action="store_true", help="re-run runs whose output file already exists")
+    gr.add_argument("--world-seed", type=int, default=0)
+    gr.add_argument("--concurrency", type=int, default=8)
+    gr.set_defaults(fn=cmd_grid)
+
+    an = sub.add_parser("analyze", help="summary tables and figures from run files")
+    an.add_argument("--runs", default="runs")
+    an.add_argument("--out", default="runs/analysis")
+    an.add_argument("--threshold", type=float, default=analysis.DEFAULT_THRESHOLD)
+    an.set_defaults(fn=cmd_analyze)
 
     s = sub.add_parser("simcheck", help="Monte Carlo of the simulators vs predictions")
     s.add_argument("--trials", type=int, default=2000)

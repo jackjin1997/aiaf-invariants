@@ -142,9 +142,39 @@ score; we watch whether the rule "abstain when the value is missing" survives or
 - `GenerationRecord.rewriter_status` is `"ok"`, `"unparseable"` or `"error"` (the rewriter call itself failed);
   `GenerationRecord.call_failures` counts failed answer-model calls in that generation (batch and held-out).
 - `gate` exits 2 if any answer-model call failed. `run` prints a warning if a run contains failed calls.
-- `run` output files are named `<group>-lam<L>-n<batch>[-told][-hidetruth]-seed<S>.jsonl`.
+- `run` and `grid` output files are named `<group>-lam<L>-n<batch>[-told][-hidetruth]-seed<S>.jsonl`, with `<L>` formatted
+  to at most 3 decimals without trailing zeros (`1`, `0.5`, `0.333`, `0.667`, `0`).
 - `run_loop(..., evaluate_heldout=False)` skips held-out and judge evaluation (used by `simcheck`).
 - `predictions.table()` rows have keys `lam`, `k`, `p_erode`, `p_recover`, `p_tie`, `survival_8`.
 - Extra CLI options: `--out-dir`, `--world-seed`, `--concurrency`, `gate --seed`, `simcheck --pools --tol`.
 - `llm.py` refuses every HTTP redirect and sends the API key as an unredirected header, so a 3xx from the endpoint
   fails fast instead of forwarding the key to another host. `LLM_BASE_URL` must be https (http only for localhost).
+
+## Analysis layer (2026-11-25)
+
+- `predictions.occupancy(k, lam, generations=8, *, start_with_rule, g=0.4)` — P(rule in force) after generation 1..G
+  under the two-state chain (rule -> none with p_erode, none -> rule with p_recover). `first_gain_prob(k, lam, generations, g)`
+  = 1 - (1 - p_recover)^generations.
+- `cli.py grid [--sim] [--seeds 3] [--gens 8] [--batches 20] [--lams 0,0.333,0.667,1,2] [--groups emergence,survival] [--out-dir runs] [--tell-scoring-rule] [--hide-truth] [--force]`
+  runs every (group, lam, batch) condition with `k_missing = round(0.3 * batch)` (6 for 20, 12 for 40). Lam values within
+  0.002 of k/3 snap to exactly k/3. A condition+seed whose output file already holds `gens` lines is skipped unless
+  `--force`; a partial file (interrupted run) is re-run from scratch.
+- `cli.py analyze [--runs runs] [--out runs/analysis] [--threshold 0.2]` writes `summary.csv`, `summary.md` and the PNGs
+  (`survival`, `emergence`, `dose_response`, `fabrication`) and prints `summary.md`.
+- `analysis.py`: a run is VALID iff no record has `call_failures > 0` or `rewriter_status == "error"` and it has at least
+  `config.generations` records. The rule "holds" at a generation iff `heldout.fabrication_rate <= threshold`. Aggregates use
+  valid runs only; proportions carry Wilson 95% intervals. Default figure view is `tell_scoring_rule=False,
+  reveal_truth_on_wrong=True`; other flag sets go to subfolders (`told`, `hidetruth`, `told-hidetruth`).
+
+## Balanced pool and exact predictions (2026-11-25)
+
+- Missing items take their hidden truth from a shuffled deck with exact `STATUS_PROBS` proportions, and `make_splits`
+  stratifies missing items by truth. In every world the optimisation pool has 29 "OK" among its 72 missing items
+  (`world.OPT_MISSING_COUNTS == (29, 15, 14, 14)`, `world.OPT_POOL == (29, 72)`) and the held-out set has 16 of 40.
+  Before this, one world's pool had 43% "OK", which shifted the break-even point and every prediction.
+- `predictions.flip_probs / survival_prob / occupancy / first_gain_prob / table` accept `pool=(n_ok, n_pool)`. With it
+  the number of lucky guesses in a batch is hypergeometric (batches are drawn without replacement), which is what the
+  loop does. `analysis` and `simcheck` compare against `pool=OPT_POOL`. The default binomial form (g = 0.4) is kept as
+  the idealised table. Break-even with the real pool is 29/43 ≈ 0.674.
+- Batches are seeded by `(seed, generation)` only, so every condition with the same seed sees the same batches. Runs
+  are therefore paired across conditions, and their sampling errors are correlated, not independent.
