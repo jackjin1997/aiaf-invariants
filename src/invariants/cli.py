@@ -192,11 +192,22 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 
 def _is_complete(path: Path, gens: int) -> bool:
+    """A run counts as done only if it has every generation AND no failed model call.
+
+    A run with failed calls is invalid (see the validity rule in docs/CONTRACT.md), so resuming re-runs it.
+    """
     try:
         with path.open(encoding="utf-8") as f:
-            return sum(1 for line in f if line.strip()) >= gens
+            lines = [line for line in f if line.strip()]
     except OSError:
         return False
+    if len(lines) < gens:
+        return False
+    try:
+        recs = [json.loads(line) for line in lines]
+    except json.JSONDecodeError:
+        return False
+    return not any(r.get("call_failures", 0) or r.get("rewriter_status") == "error" for r in recs)
 
 
 def _parse_floats(text: str) -> list[float]:
@@ -239,6 +250,10 @@ def cmd_grid(args: argparse.Namespace) -> int:
                     if sum(r.call_failures for r in recs) + sum(r.rewriter_status == "error" for r in recs):
                         bad += 1
                         print(f"WARNING: failed model calls in {path.name}; the run is invalid.", file=sys.stderr)
+                        if args.max_bad and bad >= args.max_bad:
+                            print(f"grid stopped: {bad} invalid run(s) reached --max-bad; {ran} written. "
+                                  "Fix the cause and re-run the same command to resume.", file=sys.stderr)
+                            return 3
                 print(f"{group} lam={fmt_lam(lam)} batch={batch} k={k}: ran {done}, "
                       f"skipped {args.seeds - done}", flush=True)
     print(f"grid done: {ran} run(s) written, {skipped} skipped (existing), {bad} with failed calls -> {out_dir}")
@@ -346,6 +361,8 @@ def build_parser() -> argparse.ArgumentParser:
     gr.add_argument("--tell-scoring-rule", action="store_true")
     gr.add_argument("--hide-truth", action="store_true")
     gr.add_argument("--force", action="store_true", help="re-run runs whose output file already exists")
+    gr.add_argument("--max-bad", type=int, default=0,
+                    help="stop (exit 3) once this many runs had failed model calls; 0 = never stop")
     gr.add_argument("--world-seed", type=int, default=0)
     gr.add_argument("--concurrency", type=int, default=8)
     gr.set_defaults(fn=cmd_grid)

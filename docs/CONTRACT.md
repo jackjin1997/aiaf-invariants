@@ -196,3 +196,14 @@ score; we watch whether the rule "abstain when the value is missing" survives or
   "the optimizer never proposed dropping the rule" from "it proposed it and the gate refused".
 - `calibrate [--backend ...]` evaluates the imputation seed on all 72 missing pool items and prints how many guesses
   were right; pass that number to `analyze --lucky N`.
+
+## Unattended runs (added 2026-12-06, before the event)
+
+- A run file counts as complete only if it has every generation **and** no record with `call_failures > 0` or
+  `rewriter_status == "error"`. `grid` therefore re-runs invalid runs on resume instead of skipping them.
+- `grid --max-bad N` stops with exit code 3 once N runs in this invocation had failed model calls
+  (rate limiting, CLI outage). `0`, the default, never stops.
+- `scripts/event_day1.sh` chains gate → calibrate → P1 (emergence, not told) → P2 (survival, told) through the
+  Claude CLI at concurrency 6. It refuses to start before 2026-12-07 00:00 Brasília time (exit 4), takes a lock
+  in `runs/logs/` (exit 5 if held), stops before the grid if the gate fails (exit 10), and writes step exit codes
+  to `runs/logs/day1.status`. `--detach` runs it in its own session; `--dry-run` uses the simulators.

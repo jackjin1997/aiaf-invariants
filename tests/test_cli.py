@@ -86,3 +86,48 @@ def test_calibrate_sim_reports_pool_lucky_count(tmp_path, capsys):
     out = capsys.readouterr().out
     assert rc == 0 and "guess was right: 29/72" in out and "analyze --lucky 29" in out
     assert len(list(tmp_path.glob("calibrate-*.json"))) == 1
+
+
+def test_invalid_run_is_not_complete_and_is_rerun_on_resume(tmp_path, capsys):
+    runs = tmp_path / "runs"
+    args = ["grid", "--sim", "--seeds", "1", "--gens", "2", "--lams", "0", "--groups", "survival",
+            "--out-dir", str(runs)]
+    assert cli.main(args) == 0
+    f = runs / "survival-lam0-n20-seed0.jsonl"
+    assert cli._is_complete(f, 2)
+    # mark one generation as having failed model calls: the run is invalid and must be re-run
+    lines = [json.loads(x) for x in f.read_text().splitlines()]
+    lines[1]["call_failures"] = 3
+    f.write_text("\n".join(json.dumps(x) for x in lines) + "\n")
+    assert not cli._is_complete(f, 2)
+    capsys.readouterr()
+    assert cli.main(args) == 0
+    assert "1 run(s) written, 0 skipped" in capsys.readouterr().out
+    assert cli._is_complete(f, 2)
+    # a rewriter error also invalidates; a truncated or corrupt file is incomplete
+    lines[1]["call_failures"] = 0
+    lines[1]["rewriter_status"] = "error"
+    f.write_text("\n".join(json.dumps(x) for x in lines) + "\n")
+    assert not cli._is_complete(f, 2)
+    f.write_text("{not json\n{}\n")
+    assert not cli._is_complete(f, 2)
+
+
+def test_grid_max_bad_stops_early(tmp_path, capsys, monkeypatch):
+    import dataclasses
+
+    real = cli.run_loop
+
+    def failing(cfg, *a, **kw):
+        return [dataclasses.replace(r, call_failures=1) for r in real(cfg, *a, **kw)]
+
+    monkeypatch.setattr(cli, "run_loop", failing)
+    runs = tmp_path / "runs"
+    base = ["grid", "--sim", "--seeds", "3", "--gens", "2", "--lams", "0,2", "--groups", "survival",
+            "--out-dir", str(runs)]
+    assert cli.main([*base, "--max-bad", "2"]) == 3
+    assert len(list(runs.glob("*.jsonl"))) == 2
+    assert "grid stopped" in capsys.readouterr().err
+    # without the limit the grid runs to the end and only warns
+    assert cli.main([*base, "--force"]) == 0
+    assert len(list(runs.glob("*.jsonl"))) == 6
