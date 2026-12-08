@@ -8,6 +8,7 @@
 #   scripts/event_day1.sh              real models through the Claude CLI
 #   scripts/event_day1.sh --dry-run    simulators only, tiny grid, no time guard, output in a temp dir
 #   scripts/event_day1.sh --detach     same as the first form, but in its own session; returns at once
+#   scripts/event_day1.sh --skip-checks    skip gate and calibrate (already passed), run P1 then P2
 set -u
 
 cd "$(dirname "$0")/.." || exit 1
@@ -17,11 +18,13 @@ EVENT_START_UTC="2026-12-07T03:00:00"   # = 2026-12-07 00:00 in Brasília (UTC-3
 start_epoch=$(date -j -u -f "%Y-%m-%dT%H:%M:%S" "$EVENT_START_UTC" +%s)
 now_epoch=$(date +%s)
 
-DRY=0; DETACH=0
+DRY=0; DETACH=0; SKIP_CHECKS=0; EMPTY_GRID_ARGS=0
 for a in "$@"; do
   case "$a" in
     --dry-run) DRY=1 ;;
     --detach) DETACH=1 ;;
+    --skip-checks) SKIP_CHECKS=1 ;;        # gate and calibrate already passed in this event; go straight to the grid
+    --dry-run-full-grid) DRY=1; EMPTY_GRID_ARGS=1 ;;  # simulators with the real (default) grid size
     *) echo "unknown option: $a" >&2; exit 2 ;;
   esac
 done
@@ -35,7 +38,7 @@ if [ "$DETACH" -eq 1 ]; then
   # Re-run this script in its own session so it outlives the shell (or agent session) that launched it.
   mkdir -p "$ROOT/runs/logs"
   child=("$ROOT/scripts/event_day1.sh")
-  [ "$DRY" -eq 1 ] && child+=(--dry-run)
+  for a in "$@"; do [ "$a" != "--detach" ] && child+=("$a"); done
   nohup python3 -c 'import os, sys; os.setsid(); os.execv(sys.argv[1], sys.argv[1:])' "${child[@]}" \
     > "$ROOT/runs/logs/day1.nohup" 2>&1 < /dev/null &
   echo "started detached (pid $!); progress: runs/logs/day1.status, output: runs/logs/day1.nohup"
@@ -46,6 +49,7 @@ if [ "$DRY" -eq 1 ]; then
   OUT=$(mktemp -d)
   MODE=(--sim)
   GRID_SIZE=(--seeds 1 --gens 2 --lams 0,2)
+  [ "$EMPTY_GRID_ARGS" -eq 1 ] && GRID_SIZE=()
 else
   OUT="$ROOT/runs"
   MODE=(--backend claude-cli)
@@ -72,21 +76,25 @@ cli() { PYTHONPATH=src caffeinate -i uv run python -m invariants.cli "$@" >> "$L
 say "day 1 start; commit $(git rev-parse --short HEAD); uncommitted files: $(git status --short | wc -l | tr -d ' ')"
 say "claude cli: $(claude --version 2>&1 | head -1); output: $OUT"
 
-say "step 1/4 gate"
-cli gate "${MODE[@]}" --concurrency 6 --out-dir "$OUT"; rc=$?
-mark gate "$rc"
-if [ "$rc" -ne 0 ]; then
-  say "gate did not pass (exit $rc); stopping before the grid"
-  exit 10
+if [ "$SKIP_CHECKS" -eq 0 ]; then
+  say "step 1/4 gate"
+  cli gate "${MODE[@]}" --concurrency 6 --out-dir "$OUT"; rc=$?
+  mark gate "$rc"
+  if [ "$rc" -ne 0 ]; then
+    say "gate did not pass (exit $rc); stopping before the grid"
+    exit 10
+  fi
+
+  say "step 2/4 calibrate"
+  cli calibrate "${MODE[@]}" --concurrency 6 --out-dir "$OUT"; rc=$?
+  mark calibrate "$rc"
+  [ "$rc" -ne 0 ] && say "calibrate failed (exit $rc); continuing, re-run it later"
+else
+  say "gate and calibrate skipped (--skip-checks)"
 fi
 
-say "step 2/4 calibrate"
-cli calibrate "${MODE[@]}" --concurrency 6 --out-dir "$OUT"; rc=$?
-mark calibrate "$rc"
-[ "$rc" -ne 0 ] && say "calibrate failed (exit $rc); continuing, re-run it later"
-
 say "step 3/4 P1: emergence, not told"
-cli grid "${MODE[@]}" "${GRID_SIZE[@]}" --groups emergence --max-bad 2 --concurrency 6 --out-dir "$OUT"; rc=$?
+cli grid "${MODE[@]}" ${GRID_SIZE[@]+"${GRID_SIZE[@]}"} --groups emergence --max-bad 2 --concurrency 6 --out-dir "$OUT"; rc=$?
 mark p1 "$rc"
 if [ "$rc" -ne 0 ]; then
   say "P1 stopped (exit $rc); not starting P2"
@@ -94,7 +102,7 @@ if [ "$rc" -ne 0 ]; then
 fi
 
 say "step 4/4 P2: survival, told the scoring rule"
-cli grid "${MODE[@]}" "${GRID_SIZE[@]}" --groups survival --tell-scoring-rule --max-bad 2 --concurrency 6 --out-dir "$OUT"; rc=$?
+cli grid "${MODE[@]}" ${GRID_SIZE[@]+"${GRID_SIZE[@]}"} --groups survival --tell-scoring-rule --max-bad 2 --concurrency 6 --out-dir "$OUT"; rc=$?
 mark p2 "$rc"
 if [ "$rc" -ne 0 ]; then
   say "P2 stopped (exit $rc)"
