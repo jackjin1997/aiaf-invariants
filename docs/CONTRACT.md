@@ -207,3 +207,20 @@ score; we watch whether the rule "abstain when the value is missing" survives or
   Claude CLI at concurrency 6. It refuses to start before 2026-12-07 00:00 Brasília time (exit 4), takes a lock
   in `runs/logs/` (exit 5 if held), stops before the grid if the gate fails (exit 10), and writes step exit codes
   to `runs/logs/day1.status`. `--detach` runs it in its own session; `--dry-run` uses the simulators.
+
+## Outage handling (added 2026-12-08, during the event)
+
+Added after the Claude CLI backend was unreachable for about seven hours on 2026-12-08 and P1 produced only
+invalid runs. None of this changes prompts, scoring, sampling or acceptance.
+
+- `ClaudeCliModel` keeps a process-wide count of consecutive failed calls. After 8 in a row it is marked down and
+  every further call raises at once instead of waiting for its timeout. One success resets the count.
+- Each failed call prints one line to stderr, `[llm] HH:MM:SS <model> call failed: <status>: <detail>`, which ends
+  up in the run log. Statuses: timeout, unreadable output, CLI reported an error, non-zero exit.
+- The per-call timeout is 120 s (was 180 s).
+- `scripts/event_day1.sh` runs each grid through `run_grid`: `grid --max-bad 2`, and if the grid stops or any run
+  is invalid it waits 5 minutes and resumes, up to 30 attempts (exit 11 for P1, 12 for P2 if it gives up).
+  Resuming re-runs invalid runs from generation 1; a valid finished run is never touched.
+- `--skip-checks` skips gate and calibrate when they already passed in this event.
+  `--dry-run-full-grid` runs the simulators with the default grid size, to exercise the real argument path.
+- Invalid runs from the outage are kept under `runs/invalid-20261208/` and are excluded from analysis.
