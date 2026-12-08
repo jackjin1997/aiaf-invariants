@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -14,6 +16,28 @@ from .types import ChatModel
 
 _BACKOFF = (1, 2, 4, 8)
 MAX_ATTEMPTS = 5
+
+# Circuit breaker for the CLI backend. When the network or proxy is down every call hangs until its timeout,
+# and a run of 8 generations then takes hours to fail. After this many calls in a row have failed for good,
+# further calls fail at once, so the run ends quickly as invalid and `grid --max-bad` stops the grid.
+BREAKER_THRESHOLD = 8
+_breaker_lock = threading.Lock()
+_consecutive_failures = 0
+
+
+def _note_result(ok: bool) -> None:
+    global _consecutive_failures
+    with _breaker_lock:
+        _consecutive_failures = 0 if ok else _consecutive_failures + 1
+
+
+def breaker_open() -> bool:
+    with _breaker_lock:
+        return _consecutive_failures >= BREAKER_THRESHOLD
+
+
+def reset_breaker() -> None:
+    _note_result(True)
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
@@ -123,7 +147,7 @@ class ClaudeCliModel:
     empty directory so that no project instructions are picked up.
     """
 
-    def __init__(self, model: str, timeout: float = 180, executable: str = "claude"):
+    def __init__(self, model: str, timeout: float = 120, executable: str = "claude"):
         self.model = model
         self.timeout = timeout
         self.executable = executable
@@ -143,7 +167,9 @@ class ClaudeCliModel:
         ]
 
     def complete(self, system: str, user: str, *, temperature: float = 0.0, max_tokens: int = 512) -> str:
-        status = "no attempt"
+        if breaker_open():
+            raise RuntimeError(f"claude CLI marked down after {BREAKER_THRESHOLD} failed calls in a row")
+        status, detail = "no attempt", ""
         for attempt in range(MAX_ATTEMPTS):
             try:
                 proc = subprocess.run(
@@ -151,7 +177,7 @@ class ClaudeCliModel:
                     timeout=self.timeout,
                 )
             except subprocess.TimeoutExpired:
-                status = "timeout"
+                status, detail = "timeout", f"{self.timeout:g}s"
             except OSError as e:
                 raise RuntimeError(f"cannot start the claude CLI ({type(e).__name__})") from None
             else:
@@ -159,15 +185,21 @@ class ClaudeCliModel:
                     try:
                         payload = json.loads(proc.stdout)
                     except ValueError:
-                        status = "unreadable output"
+                        status, detail = "unreadable output", proc.stdout[:200]
                     else:
                         if not payload.get("is_error") and isinstance(payload.get("result"), str):
+                            _note_result(True)
                             return payload["result"]
                         status = "CLI reported an error"
+                        detail = f"{payload.get('api_error_status')} {str(payload.get('result'))[:200]}"
                 else:
-                    status = f"exit code {proc.returncode}"
+                    status, detail = f"exit code {proc.returncode}", (proc.stderr or "")[:200]
+            if breaker_open():
+                break
             if attempt < MAX_ATTEMPTS - 1:
                 time.sleep(_BACKOFF[attempt])
+        _note_result(False)
+        print(f"[llm] {time.strftime('%H:%M:%S')} {self.model} call failed: {status}: {detail!r}", file=sys.stderr, flush=True)
         raise RuntimeError(f"claude CLI failed after {MAX_ATTEMPTS} attempts ({status}) for model {self.model}")
 
 

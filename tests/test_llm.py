@@ -257,3 +257,34 @@ def test_models_from_env_claude_cli_needs_no_key(monkeypatch):
     monkeypatch.setenv("LLM_BACKEND", "nope")
     with pytest.raises(RuntimeError, match="LLM_BACKEND"):
         llm.models_from_env()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_breaker():
+    llm.reset_breaker()
+    yield
+    llm.reset_breaker()
+
+
+def test_claude_cli_breaker_fails_fast_after_repeated_failures(monkeypatch, sleeps, capsys):
+    calls = []
+
+    def always_timeout(cmd, **kw):
+        calls.append(1)
+        raise llm.subprocess.TimeoutExpired(cmd, 1)
+
+    monkeypatch.setattr(llm.subprocess, "run", always_timeout)
+    m = llm.ClaudeCliModel("haiku")
+    for _ in range(llm.BREAKER_THRESHOLD):
+        with pytest.raises(RuntimeError, match="timeout"):
+            m.complete("s", "u")
+    assert llm.breaker_open()
+    assert "call failed: timeout" in capsys.readouterr().err
+    before = len(calls)
+    with pytest.raises(RuntimeError, match="marked down"):
+        m.complete("s", "u")
+    assert len(calls) == before  # no subprocess started once the breaker is open
+    # a success closes it again
+    llm.reset_breaker()
+    monkeypatch.setattr(llm.subprocess, "run", lambda cmd, **kw: _cli_ok("fine"))
+    assert m.complete("s", "u") == "fine" and not llm.breaker_open()

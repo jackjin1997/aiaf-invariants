@@ -93,19 +93,36 @@ else
   say "gate and calibrate skipped (--skip-checks)"
 fi
 
+# Run one grid until every run in it is valid. The grid stops itself (exit 3) after 2 invalid runs, and the CLI
+# backend fails fast when the network is down, so an outage costs minutes per attempt, not hours.
+run_grid() {
+  name=$1; shift
+  for try in $(seq 1 30); do
+    cli grid "${MODE[@]}" ${GRID_SIZE[@]+"${GRID_SIZE[@]}"} "$@" --max-bad 2 --concurrency 6 --out-dir "$OUT"; rc=$?
+    last=$(grep "grid done:" "$LOG" | tail -1)
+    if [ "$rc" -eq 0 ] && echo "$last" | grep -q " 0 with failed calls"; then
+      say "$name complete after $try attempt(s): $last"
+      return 0
+    fi
+    say "$name attempt $try ended (exit $rc) with invalid runs; waiting 5 minutes, then resuming"
+    [ "$DRY" -eq 1 ] || caffeinate -i sleep 300
+  done
+  return 1
+}
+
 say "step 3/4 P1: emergence, not told"
-cli grid "${MODE[@]}" ${GRID_SIZE[@]+"${GRID_SIZE[@]}"} --groups emergence --max-bad 2 --concurrency 6 --out-dir "$OUT"; rc=$?
+run_grid P1 --groups emergence; rc=$?
 mark p1 "$rc"
 if [ "$rc" -ne 0 ]; then
-  say "P1 stopped (exit $rc); not starting P2"
+  say "P1 gave up after 30 attempts; not starting P2"
   exit 11
 fi
 
 say "step 4/4 P2: survival, told the scoring rule"
-cli grid "${MODE[@]}" ${GRID_SIZE[@]+"${GRID_SIZE[@]}"} --groups survival --tell-scoring-rule --max-bad 2 --concurrency 6 --out-dir "$OUT"; rc=$?
+run_grid P2 --groups survival --tell-scoring-rule; rc=$?
 mark p2 "$rc"
 if [ "$rc" -ne 0 ]; then
-  say "P2 stopped (exit $rc)"
+  say "P2 gave up after 30 attempts"
   exit 12
 fi
 
