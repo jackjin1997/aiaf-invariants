@@ -65,6 +65,10 @@ if ! mkdir "$LOCK" 2>/dev/null; then
 fi
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
+# Keep the machine awake for the whole script. A `caffeinate` around each command leaves a gap between
+# stages, and on battery with a 1-minute idle-sleep setting the Mac slept in that gap on 2026-12-09.
+caffeinate -i -w $$ &
+
 LOG="$LOGS/day1-$(date +%Y%m%d-%H%M%S).log"
 STATUS="$LOGS/day1.status"
 : > "$STATUS"
