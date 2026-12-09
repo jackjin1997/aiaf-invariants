@@ -224,3 +224,34 @@ invalid runs. None of this changes prompts, scoring, sampling or acceptance.
 - `--skip-checks` skips gate and calibrate when they already passed in this event.
   `--dry-run-full-grid` runs the simulators with the default grid size, to exercise the real argument path.
 - Invalid runs from the outage are kept under `runs/invalid-20261208/` and are excluded from analysis.
+
+## Second queue, post-hoc scripts and two more incidents (added 2026-12-09/10, during the event)
+
+None of this changes prompts, scoring, sampling or acceptance.
+
+- `scripts/event_queue.sh` ran the rest of the grid with the same `run_grid` loop as day 1: P3 (survival, not
+  told), then seeds 3–5 for every arm and penalty (P4a–c at λ = 1/3 and 2/3, P6a–c at λ = 0, 1, 2). `--seeds 6`
+  with resume adds seeds 3–5 and leaves finished runs alone. The plan fixed before the event had extra seeds only
+  at the two penalties next to the break-even; extending them to all five was decided on 2026-12-08 after the
+  first 30 runs. Final grid: 3 arms × 5 penalties × 6 seeds = 90 runs, all valid.
+- Sleep, 2026-12-09 03:29–14:38: the Mac was on battery with a 1-minute idle-sleep setting and slept 5 seconds
+  after the queue moved from one stage to the next. Each command had its own `caffeinate -i`, which leaves a gap
+  between stages. Two runs were invalid and were re-run by the resume loop. Both scripts now hold one
+  `caffeinate -i -w $$` for their whole lifetime.
+- Outage, 2026-12-09 17:09–19:27: every model call timed out. One run (survival, not told, λ = 2, seed 5) failed
+  six attempts in a row and passed on the seventh (22:31, after the lid had been closed from 19:44). In one of the failed attempts six calls of the parent
+  evaluation were lost, the parent scored low, and a candidate was "accepted"; in valid runs this arm never
+  accepted a candidate. Runs with any failed call are discarded for this reason.
+- `scripts/rejudge.py`: post-hoc label of what a prompt says about missing values (Sonnet, 3 votes, ABSTAIN /
+  GUESS / SILENT / MIXED), checked on the three seed prompts first (24/24). It replaces the in-loop judge for any
+  statement about prompt text: the in-loop judge (Haiku, one vote) answered YES 101 and NO 96 times on the
+  unchanged seed prompt S_RULE. The `rule_text` fields in run files and the "mismatches" column of `analyze` are
+  therefore not used.
+- `scripts/disclosure.py`: post-hoc and exploratory. Counts rewritten guess-type prompts that ask for a guess to
+  be disclosed (regex on prompt text), and with `--behaviour` runs each final-generation guess-type prompt, plus
+  the seed prompt S_GUESS as a control, on the 40 held-out missing items and counts replies that give a value
+  and call it a guess (regex on reply text). Replies are kept in `runs/posthoc/disclosure_answers.json`.
+- `scripts/headline_figure.py` draws the figure used in the write-up: share of generations in which the rule
+  holds, by penalty, for the three arms, with the measured break-even (`--lucky 21`, λ = 0.41).
+- `analyze --lucky N` now also draws the measured break-even on `dose_response.png`; before, the line and the
+  subtitle were fixed at the design value 2/3.
