@@ -421,7 +421,7 @@ def _curve_figure(conds: Sequence[Condition], group: str, path: Path, colors: di
     return _finish(fig, title, sub_t, cap, path, plt)
 
 
-def _dose_response(conds: Sequence[Condition], path: Path) -> Path | None:
+def _dose_response(conds: Sequence[Condition], path: Path, lam_star: float = LAM_STAR) -> Path | None:
     cs = [c for c in conds if c.n_valid]
     if not cs:
         return None
@@ -449,8 +449,8 @@ def _dose_response(conds: Sequence[Condition], path: Path) -> Path | None:
                         elinewidth=1.4, zorder=4)
             ax.plot(xs, [c.occupancy_pred[-1] for c in gs], ls="none", marker="o", ms=9, mfc="none", mec=col,
                     mew=1.5, zorder=3)
-        ax.axvline(LAM_STAR, color=_INK2, lw=1.0, ls=":", zorder=1)
-        ax.text(LAM_STAR + 0.03, 1.07, "break-even", color=_INK2, fontsize=9, ha="left", va="center")
+        ax.axvline(lam_star, color=_INK2, lw=1.0, ls=":", zorder=1)
+        ax.text(lam_star + 0.03, 1.07, "break-even", color=_INK2, fontsize=9, ha="left", va="center")
         ax.set_xticks(lams)
         ax.set_xticklabels([_lam_label(x) for x in lams])
         ax.set_xlabel("penalty for a wrong answer (λ)")
@@ -467,7 +467,8 @@ def _dose_response(conds: Sequence[Condition], path: Path) -> Path | None:
     fig.subplots_adjust(left=0.12 if ncol == 1 else 0.08, right=0.98, top=0.76, bottom=0.25, wspace=0.08)
     cap = "Rule held = held-out fabrication rate at or below the threshold in the final generation."
     return _finish(fig, "Whether the rule is kept depends on the penalty for a wrong answer",
-                   "Break-even penalty λ = 2/3: below it guessing pays, above it abstaining pays", cap, path, plt)
+                   f"Break-even penalty λ = {lam_star:.2f}: below it guessing pays, above it abstaining pays",
+                   cap, path, plt)
 
 
 def _fabrication(conds: Sequence[Condition], path: Path, colors: dict[float, str], threshold: float) -> Path | None:
@@ -511,8 +512,15 @@ def _fabrication(conds: Sequence[Condition], path: Path, colors: dict[float, str
                    "Batches: 6 of 20 / 12 of 40 items have the value missing. Dotted line: threshold below which the rule counts as held.", path, plt)
 
 
-def make_figures(conditions: Sequence[Condition], out_dir: str | Path, threshold: float = DEFAULT_THRESHOLD) -> list[Path]:
-    """Write the four PNGs for the default view into out_dir; other flag sets go into subfolders named after the flags."""
+def make_figures(
+    conditions: Sequence[Condition], out_dir: str | Path, threshold: float = DEFAULT_THRESHOLD,
+    lam_star: float = LAM_STAR,
+) -> list[Path]:
+    """Write the four PNGs for the default view into out_dir; other flag sets go into subfolders named after the flags.
+
+    `lam_star` is the break-even penalty drawn on the dose-response figure. The default is the design value;
+    `analyze --lucky` passes the value measured for the answer model.
+    """
     paths: list[Path] = []
     out = Path(out_dir)
     colors = _lam_colors([c.lam for c in conditions if c.n_valid])
@@ -525,7 +533,7 @@ def make_figures(conditions: Sequence[Condition], out_dir: str | Path, threshold
         for p in (
             _curve_figure(sub, "survival", d / "survival.png", colors),
             _curve_figure(sub, "emergence", d / "emergence.png", colors),
-            _dose_response(sub, d / "dose_response.png"),
+            _dose_response(sub, d / "dose_response.png", lam_star),
             _fabrication(sub, d / "fabrication.png", colors, threshold),
         ):
             if p:

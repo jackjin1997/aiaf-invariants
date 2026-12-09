@@ -272,7 +272,9 @@ def cmd_analyze(args: argparse.Namespace) -> int:
     conds = analysis.build_conditions(runs, args.threshold, pool)
     out = Path(args.out)
     _, md = analysis.write_summary(conds, out, args.threshold)
-    figs = analysis.make_figures(conds, out, args.threshold)
+    # Break-even penalty: a guess is right with probability g = lucky / missing, so guessing pays while λ < g / (1 - g).
+    lam_star = pool[0] / (pool[1] - pool[0]) if pool[0] < pool[1] else float("inf")
+    figs = analysis.make_figures(conds, out, args.threshold, lam_star)
     print(md.read_text(encoding="utf-8"))
     for f in figs:
         print(f"figure: {f}")
