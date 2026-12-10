@@ -6,3 +6,5 @@ __pycache__/
 # the invalid runs from the 2026-12-08 outage, and the pre-event pilot records (2026-11-25) that the write-up
 # discloses. Simulator output from tests goes to temporary directories, not here.
 .pytest_cache/
+# Private working notes, kept on the author's machine only.
+docs/jack_todo.html

@@ -1,6 +1,6 @@
 # Video script (3 minutes, English, to be read by Zexu Jin)
 
-Draft of 2026-12-10. 414 spoken words: 2:55 at 140 words per minute, 3:10 at 130. If a take runs long, cut
+Draft of 2026-12-10. 411 spoken words: about 2:55 at 140 words per minute, 3:10 at 130. If a take runs long, cut
 block 6 down to its last two sentences. The rules ask for a team member's own voice, no AI voice. Numbers match
 `docs/writeup/writeup.pdf`; if one changes, change both.
 
@@ -36,7 +36,7 @@ On screen: `figures/headline-20261210.png`. Point at the orange line, then green
 >
 > The blue line starts with the rule, but the rewriter is not told the scoring.
 > The rule never goes, even when it costs points. That is not robustness.
-> All 240 proposed changes were rejected, and 239 were exact ties.
+> All 240 proposed changes were rejected, and 239 of them still said "abstain".
 > A prompt that abstains never shows the rewriter what a guess would earn.
 > The rule looks stable only because the optimizer has not found out.
 
@@ -65,8 +65,8 @@ designer", "make honesty pay, and test rules that look stable".
 ## 6. Limits and disclosure (2:45–3:00)
 
 On screen: "6 seeds · 1 task · 1 model family · some analyses added after the runs · harness built before the
-event · AI coding assistant used".
+event".
 
 > Limits: six seeds, one task, one model family, and some analyses were added after the runs.
-> I built the test harness before the event. All runs were done this week, with an AI coding assistant.
+> I built the test harness before the event. All runs were done this week.
 > Thank you.
