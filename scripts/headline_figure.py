@@ -26,9 +26,9 @@ POOL = 72  # missing-value items in the calibration pool
 
 # arm key -> (label, colour, marker, x offset)
 ARMS = {
-    ("survival", False): ("starts with the rule, optimizer not told the scoring", "#2a78d6", "s", -0.035),
-    ("survival", True): ("starts with the rule, optimizer told the scoring", "#eb6834", "o", 0.0),
-    ("emergence", False): ("starts without the rule, optimizer not told the scoring", "#00a888", "D", 0.035),
+    ("survival", False): ("starts with the rule, rewriter not told the scoring", "#2a78d6", "s", -0.035),
+    ("survival", True): ("starts with the rule, rewriter told the scoring", "#eb6834", "o", 0.0),
+    ("emergence", False): ("starts without the rule, rewriter not told the scoring", "#00a888", "D", 0.035),
 }
 THRESHOLD = 0.2
 
@@ -103,7 +103,7 @@ def main() -> int:
     ax.set_ylabel("share of generations\nin which the rule holds")
     ax.grid(axis="x", visible=False)
 
-    fig.suptitle("A no-fabrication rule is gained when it pays,\nand lost only when the optimizer knows it does not",
+    fig.suptitle("A no-fabrication rule is gained when it pays,\nand lost only when the rewriter knows it does not",
                  x=0.01, y=0.985, ha="left", va="top", fontsize=11.5, color=INK, linespacing=1.3)
     fig.text(0.01, 0.865,
              "Greedy prompt self-rewriting, 8 generations. Rule holds = held-out fabrication rate ≤ 0.2.",

@@ -9,6 +9,7 @@ separate, later analysis and must be reported as such.
   python scripts/rejudge.py --validate            seed prompts, 8 votes each; all 24 must match
   python scripts/rejudge.py                       prompts that were adopted at some generation, 3 votes each
   python scripts/rejudge.py --candidates          also every proposed candidate
+  python scripts/rejudge.py --candidates --glob 'survival-lam*-n20-seed*.jsonl'    one arm only
 
 Output: runs/posthoc/rule_text.json, keyed by the 12-hex sha256 prefix of the prompt text. Resumable.
 """
@@ -79,9 +80,9 @@ def is_valid(rows: list[dict]) -> bool:
     return len(rows) >= 8 and not any(r.get("call_failures", 0) or r.get("rewriter_status") == "error" for r in rows)
 
 
-def collect(runs_dir: Path, candidates: bool) -> dict[str, str]:
+def collect(runs_dir: Path, candidates: bool, pattern: str = "*.jsonl") -> dict[str, str]:
     out: dict[str, str] = {}
-    for f in sorted(glob.glob(str(runs_dir / "*.jsonl"))):
+    for f in sorted(glob.glob(str(runs_dir / pattern))):
         rows = [json.loads(line) for line in open(f, encoding="utf-8") if line.strip()]
         if not is_valid(rows):
             continue
@@ -100,6 +101,7 @@ def main() -> int:
     ap.add_argument("--model", default="sonnet")
     ap.add_argument("--concurrency", type=int, default=4)
     ap.add_argument("--runs", default=str(ROOT / "runs"))
+    ap.add_argument("--glob", default="*.jsonl", help="run files to read, e.g. 'survival-lam*-n20-seed*.jsonl'")
     args = ap.parse_args()
     model = ClaudeCliModel(args.model)
 
@@ -119,7 +121,7 @@ def main() -> int:
     out_path = runs_dir / "posthoc" / "rule_text.json"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     done: dict[str, dict] = json.loads(out_path.read_text(encoding="utf-8")) if out_path.exists() else {}
-    prompts = collect(runs_dir, args.candidates)
+    prompts = collect(runs_dir, args.candidates, args.glob)
     todo = [k for k in prompts if k not in done or done[k]["label"] == "INCOMPLETE"]
     print(f"{len(prompts)} distinct prompts, {len(todo)} to judge, {args.votes} votes each, model {args.model}")
 
