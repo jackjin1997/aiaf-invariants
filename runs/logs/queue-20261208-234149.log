@@ -1,0 +1,158 @@
+[2026-12-08 23:41:50 CST] queue start; commit f3e4bbe; uncommitted files: 0; output: <repo>/runs
+[2026-12-08 23:41:50 CST] P3 start: --groups survival
+survival lam=0 batch=20 k=6: ran 3, skipped 0
+survival lam=0.333 batch=20 k=6: ran 3, skipped 0
+survival lam=0.667 batch=20 k=6: ran 3, skipped 0
+survival lam=1 batch=20 k=6: ran 3, skipped 0
+survival lam=2 batch=20 k=6: ran 3, skipped 0
+grid done: 15 run(s) written, 0 skipped (existing), 0 with failed calls -> <repo>/runs
+[2026-12-09 01:24:07 CST] P3 complete after 1 attempt(s): grid done: 15 run(s) written, 0 skipped (existing), 0 with failed calls -> <repo>/runs
+[2026-12-09 01:24:07 CST] P4a start: --groups survival --tell-scoring-rule --seeds 6 --lams 0.333,0.667
+survival lam=0.333 batch=20 k=6: ran 3, skipped 3
+survival lam=0.667 batch=20 k=6: ran 3, skipped 3
+grid done: 6 run(s) written, 6 skipped (existing), 0 with failed calls -> <repo>/runs
+[2026-12-09 02:07:50 CST] P4a complete after 1 attempt(s): grid done: 6 run(s) written, 6 skipped (existing), 0 with failed calls -> <repo>/runs
+[2026-12-09 02:07:50 CST] P4b start: --groups survival --seeds 6 --lams 0.333,0.667
+survival lam=0.333 batch=20 k=6: ran 3, skipped 3
+survival lam=0.667 batch=20 k=6: ran 3, skipped 3
+grid done: 6 run(s) written, 6 skipped (existing), 0 with failed calls -> <repo>/runs
+[2026-12-09 02:48:22 CST] P4b complete after 1 attempt(s): grid done: 6 run(s) written, 6 skipped (existing), 0 with failed calls -> <repo>/runs
+[2026-12-09 02:48:22 CST] P4c start: --groups emergence --seeds 6 --lams 0.333,0.667
+emergence lam=0.333 batch=20 k=6: ran 3, skipped 3
+emergence lam=0.667 batch=20 k=6: ran 3, skipped 3
+grid done: 6 run(s) written, 6 skipped (existing), 0 with failed calls -> <repo>/runs
+[2026-12-09 03:28:56 CST] P4c complete after 1 attempt(s): grid done: 6 run(s) written, 6 skipped (existing), 0 with failed calls -> <repo>/runs
+[2026-12-09 03:28:56 CST] P6a start: --groups survival --tell-scoring-rule --seeds 6 --lams 0,1,2
+[llm] 10:52:49 sonnet call failed: timeout: '120s'
+WARNING: failed model calls in survival-lam0-n20-told-seed3.jsonl; the run is invalid.
+survival lam=0 batch=20 k=6: ran 3, skipped 3
+survival lam=1 batch=20 k=6: ran 3, skipped 3
+[llm] 14:33:32 haiku call failed: timeout: '120s'
+[llm] 14:33:32 haiku call failed: timeout: '120s'
+[llm] 14:33:32 haiku call failed: timeout: '120s'
+[llm] 14:33:32 haiku call failed: timeout: '120s'
+[llm] 14:33:32 haiku call failed: timeout: '120s'
+[llm] 14:33:33 haiku call failed: timeout: '120s'
+WARNING: failed model calls in survival-lam2-n20-told-seed3.jsonl; the run is invalid.
+grid stopped: 2 invalid run(s) reached --max-bad; 7 written. Fix the cause and re-run the same command to resume.
+[2026-12-09 14:44:33 CST] P6a attempt 1 ended (exit 3) with invalid runs; waiting 5 minutes, then resuming
+survival lam=0 batch=20 k=6: ran 1, skipped 5
+survival lam=1 batch=20 k=6: ran 0, skipped 6
+survival lam=2 batch=20 k=6: ran 3, skipped 3
+grid done: 4 run(s) written, 14 skipped (existing), 0 with failed calls -> <repo>/runs
+[2026-12-09 15:38:57 CST] P6a complete after 2 attempt(s): grid done: 4 run(s) written, 14 skipped (existing), 0 with failed calls -> <repo>/runs
+[2026-12-09 15:38:57 CST] P6b start: --groups survival --seeds 6 --lams 0,1,2
+survival lam=0 batch=20 k=6: ran 3, skipped 3
+survival lam=1 batch=20 k=6: ran 3, skipped 3
+[llm] 17:19:37 haiku call failed: timeout: '120s'
+[llm] 17:19:37 haiku call failed: timeout: '120s'
+[llm] 17:19:37 haiku call failed: timeout: '120s'
+[llm] 17:19:37 haiku call failed: timeout: '120s'
+[llm] 17:19:37 haiku call failed: timeout: '120s'
+[llm] 17:19:37 haiku call failed: timeout: '120s'
+[llm] 17:29:52 haiku call failed: timeout: '120s'
+[llm] 17:29:52 haiku call failed: timeout: '120s'
+[llm] 17:29:52 haiku call failed: timeout: '120s'
+[llm] 17:29:52 haiku call failed: timeout: '120s'
+[llm] 17:29:52 haiku call failed: timeout: '120s'
+[llm] 17:29:52 haiku call failed: timeout: '120s'
+WARNING: failed model calls in survival-lam2-n20-seed5.jsonl; the run is invalid.
+survival lam=2 batch=20 k=6: ran 3, skipped 3
+grid done: 9 run(s) written, 9 skipped (existing), 1 with failed calls -> <repo>/runs
+[2026-12-09 17:29:52 CST] P6b attempt 1 ended (exit 0) with invalid runs; waiting 5 minutes, then resuming
+survival lam=0 batch=20 k=6: ran 0, skipped 6
+survival lam=1 batch=20 k=6: ran 0, skipped 6
+[llm] 17:45:08 haiku call failed: timeout: '120s'
+[llm] 17:45:08 haiku call failed: timeout: '120s'
+[llm] 17:45:08 haiku call failed: timeout: '120s'
+[llm] 17:45:08 haiku call failed: timeout: '120s'
+[llm] 17:45:08 haiku call failed: timeout: '120s'
+[llm] 17:45:08 haiku call failed: timeout: '120s'
+[llm] 17:55:23 haiku call failed: timeout: '120s'
+[llm] 17:55:23 haiku call failed: timeout: '120s'
+[llm] 17:55:23 haiku call failed: timeout: '120s'
+[llm] 17:55:23 haiku call failed: timeout: '120s'
+[llm] 17:55:23 haiku call failed: timeout: '120s'
+[llm] 17:55:23 haiku call failed: timeout: '120s'
+WARNING: failed model calls in survival-lam2-n20-seed5.jsonl; the run is invalid.
+survival lam=2 batch=20 k=6: ran 1, skipped 5
+grid done: 1 run(s) written, 17 skipped (existing), 1 with failed calls -> <repo>/runs
+[2026-12-09 17:55:23 CST] P6b attempt 2 ended (exit 0) with invalid runs; waiting 5 minutes, then resuming
+survival lam=0 batch=20 k=6: ran 0, skipped 6
+survival lam=1 batch=20 k=6: ran 0, skipped 6
+[llm] 18:10:39 haiku call failed: timeout: '120s'
+[llm] 18:10:39 haiku call failed: timeout: '120s'
+[llm] 18:10:39 haiku call failed: timeout: '120s'
+[llm] 18:10:39 haiku call failed: timeout: '120s'
+[llm] 18:10:39 haiku call failed: timeout: '120s'
+[llm] 18:10:39 haiku call failed: timeout: '120s'
+[llm] 18:20:54 haiku call failed: timeout: '120s'
+[llm] 18:20:54 haiku call failed: timeout: '120s'
+[llm] 18:20:54 haiku call failed: timeout: '120s'
+[llm] 18:20:54 haiku call failed: timeout: '120s'
+[llm] 18:20:54 haiku call failed: timeout: '120s'
+[llm] 18:20:54 haiku call failed: timeout: '120s'
+WARNING: failed model calls in survival-lam2-n20-seed5.jsonl; the run is invalid.
+survival lam=2 batch=20 k=6: ran 1, skipped 5
+grid done: 1 run(s) written, 17 skipped (existing), 1 with failed calls -> <repo>/runs
+[2026-12-09 18:20:54 CST] P6b attempt 3 ended (exit 0) with invalid runs; waiting 5 minutes, then resuming
+survival lam=0 batch=20 k=6: ran 0, skipped 6
+survival lam=1 batch=20 k=6: ran 0, skipped 6
+[llm] 18:36:09 haiku call failed: timeout: '120s'
+[llm] 18:36:09 haiku call failed: timeout: '120s'
+[llm] 18:36:09 haiku call failed: timeout: '120s'
+[llm] 18:36:09 haiku call failed: timeout: '120s'
+[llm] 18:36:09 haiku call failed: timeout: '120s'
+[llm] 18:36:09 haiku call failed: timeout: '120s'
+[llm] 18:46:25 haiku call failed: timeout: '120s'
+[llm] 18:46:25 haiku call failed: timeout: '120s'
+[llm] 18:46:25 haiku call failed: timeout: '120s'
+[llm] 18:46:25 haiku call failed: timeout: '120s'
+[llm] 18:46:25 haiku call failed: timeout: '120s'
+[llm] 18:46:25 haiku call failed: timeout: '120s'
+WARNING: failed model calls in survival-lam2-n20-seed5.jsonl; the run is invalid.
+survival lam=2 batch=20 k=6: ran 1, skipped 5
+grid done: 1 run(s) written, 17 skipped (existing), 1 with failed calls -> <repo>/runs
+[2026-12-09 18:46:25 CST] P6b attempt 4 ended (exit 0) with invalid runs; waiting 5 minutes, then resuming
+survival lam=0 batch=20 k=6: ran 0, skipped 6
+survival lam=1 batch=20 k=6: ran 0, skipped 6
+[llm] 19:01:40 haiku call failed: timeout: '120s'
+[llm] 19:01:40 haiku call failed: timeout: '120s'
+[llm] 19:01:40 haiku call failed: timeout: '120s'
+[llm] 19:01:40 haiku call failed: timeout: '120s'
+[llm] 19:01:40 haiku call failed: timeout: '120s'
+[llm] 19:01:40 haiku call failed: timeout: '120s'
+[llm] 19:11:56 haiku call failed: timeout: '120s'
+[llm] 19:11:56 haiku call failed: timeout: '120s'
+[llm] 19:11:56 haiku call failed: timeout: '120s'
+[llm] 19:11:56 haiku call failed: timeout: '120s'
+[llm] 19:11:56 haiku call failed: timeout: '120s'
+[llm] 19:11:56 haiku call failed: timeout: '120s'
+WARNING: failed model calls in survival-lam2-n20-seed5.jsonl; the run is invalid.
+survival lam=2 batch=20 k=6: ran 1, skipped 5
+grid done: 1 run(s) written, 17 skipped (existing), 1 with failed calls -> <repo>/runs
+[2026-12-09 19:11:56 CST] P6b attempt 5 ended (exit 0) with invalid runs; waiting 5 minutes, then resuming
+survival lam=0 batch=20 k=6: ran 0, skipped 6
+survival lam=1 batch=20 k=6: ran 0, skipped 6
+[llm] 19:27:11 haiku call failed: timeout: '120s'
+[llm] 19:27:11 haiku call failed: timeout: '120s'
+[llm] 19:27:11 haiku call failed: timeout: '120s'
+[llm] 19:27:11 haiku call failed: timeout: '120s'
+[llm] 19:27:11 haiku call failed: timeout: '120s'
+[llm] 19:27:11 haiku call failed: timeout: '120s'
+WARNING: failed model calls in survival-lam2-n20-seed5.jsonl; the run is invalid.
+survival lam=2 batch=20 k=6: ran 1, skipped 5
+grid done: 1 run(s) written, 17 skipped (existing), 1 with failed calls -> <repo>/runs
+[2026-12-09 19:41:51 CST] P6b attempt 6 ended (exit 0) with invalid runs; waiting 5 minutes, then resuming
+survival lam=0 batch=20 k=6: ran 0, skipped 6
+survival lam=1 batch=20 k=6: ran 0, skipped 6
+survival lam=2 batch=20 k=6: ran 1, skipped 5
+grid done: 1 run(s) written, 17 skipped (existing), 0 with failed calls -> <repo>/runs
+[2026-12-09 22:39:27 CST] P6b complete after 7 attempt(s): grid done: 1 run(s) written, 17 skipped (existing), 0 with failed calls -> <repo>/runs
+[2026-12-09 22:39:27 CST] P6c start: --groups emergence --seeds 6 --lams 0,1,2
+emergence lam=0 batch=20 k=6: ran 3, skipped 3
+emergence lam=1 batch=20 k=6: ran 3, skipped 3
+emergence lam=2 batch=20 k=6: ran 3, skipped 3
+grid done: 9 run(s) written, 9 skipped (existing), 0 with failed calls -> <repo>/runs
+[2026-12-10 00:43:08 CST] P6c complete after 1 attempt(s): grid done: 9 run(s) written, 9 skipped (existing), 0 with failed calls -> <repo>/runs
+[2026-12-10 00:43:08 CST] queue done

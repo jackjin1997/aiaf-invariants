@@ -1,0 +1,5 @@
+[2026-12-08 12:04:34 CST] day 1 start; commit 5083b19; uncommitted files: 0
+[2026-12-08 12:04:34 CST] claude cli: 2.1.337 (Claude Code); output: <repo>/runs
+[2026-12-08 12:04:34 CST] gate and calibrate skipped (--skip-checks)
+[2026-12-08 12:04:34 CST] step 3/4 P1: emergence, not told
+WARNING: failed model calls in emergence-lam0-n20-seed0.jsonl; the run is invalid.

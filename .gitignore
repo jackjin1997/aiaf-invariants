@@ -2,8 +2,7 @@
 .venv/
 __pycache__/
 *.pyc
-runs/*
-# Pre-event pilot records (2026-11-25), kept in git because the write-up discloses them.
-!runs/gate-20261125-145558.json
-!runs/smoke/
+# runs/ is tracked since the data freeze of 2026-12-10: the 90 event runs, their logs, the post-hoc judge output,
+# the invalid runs from the 2026-12-08 outage, and the pre-event pilot records (2026-11-25) that the write-up
+# discloses. Simulator output from tests goes to temporary directories, not here.
 .pytest_cache/

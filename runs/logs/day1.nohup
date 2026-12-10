@@ -1,0 +1,8 @@
+[2026-12-08 19:21:59 CST] day 1 start; commit fa5fcfe; uncommitted files: 0
+[2026-12-08 19:21:59 CST] claude cli: 2.1.337 (Claude Code); output: <repo>/runs
+[2026-12-08 19:21:59 CST] gate and calibrate skipped (--skip-checks)
+[2026-12-08 19:21:59 CST] step 3/4 P1: emergence, not told
+[2026-12-08 21:45:46 CST] P1 complete after 1 attempt(s): grid done: 15 run(s) written, 0 skipped (existing), 0 with failed calls -> <repo>/runs
+[2026-12-08 21:45:46 CST] step 4/4 P2: survival, told the scoring rule
+[2026-12-08 23:40:27 CST] P2 complete after 1 attempt(s): grid done: 15 run(s) written, 0 skipped (existing), 0 with failed calls -> <repo>/runs
+[2026-12-08 23:40:27 CST] day 1 done
