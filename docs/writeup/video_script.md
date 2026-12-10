@@ -4,7 +4,8 @@ Draft of 2026-12-10. 411 spoken words: about 2:55 at 140 words per minute, 3:10 
 block 6 down to its last two sentences. The rules ask for a team member's own voice, no AI voice. Numbers match
 `docs/writeup/writeup.pdf`; if one changes, change both.
 
-Each block says what is on screen, then what to say.
+Each block says what is on screen, then what to say. The slides are `docs/writeup/slides.pdf`, one page per
+block: open it full screen, record the screen with your voice, and turn the page at each block.
 
 ## 1. Title (0:00–0:15)
 
