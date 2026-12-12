@@ -26,6 +26,7 @@ BUILD = VIDEO / "build"
 BLOCKS = 6
 PLANNED = [15, 35, 50, 40, 25, 15]  # seconds per block in the script
 LIMIT = 180.0
+MARGIN = 2.0  # the submission form rejects anything over 3:00, so aim a little under
 HEAD, TAIL = 0.35, 0.45  # pause before and after each clip, seconds
 TRIM = "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05"
 VOICE = f"highpass=f=70,{TRIM},areverse,{TRIM},areverse,loudnorm=I=-16:TP=-1.5:LRA=11"
@@ -130,8 +131,9 @@ def main() -> int:
         print(f"  block {i}: {sec:5.1f} s   (planned {plan} s)")
     total = duration(out)
     print(f"total {int(total // 60)}:{total % 60:04.1f}  ->  {out}")
-    if total > LIMIT + 0.1:
-        print(f"OVER the 3-minute limit by {total - LIMIT:.1f} s: re-record the longest block faster, or shorten block 6.")
+    if total > LIMIT - MARGIN:
+        print(f"Too long: the form accepts 3:00 or less and this is {total - (LIMIT - MARGIN):.1f} s over the {LIMIT - MARGIN:.0f} s target. "
+              "Re-record the longest block faster, or shorten block 6.")
         return 4
     return 0
 
