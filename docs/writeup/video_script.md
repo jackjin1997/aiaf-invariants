@@ -1,4 +1,4 @@
-# Video script (3 minutes, English, to be read by Zexu Jin)
+# Video script (3 minutes, English, to be read by Zexu (Jack) Jin)
 
 Draft of 2026-12-10. 411 spoken words: about 2:55 at 140 words per minute, 3:10 at 130. If a take runs long, cut
 block 6 down to its last two sentences. The rules ask for a team member's own voice, no AI voice. Numbers match
@@ -11,7 +11,7 @@ block: open it full screen, record the screen with your voice, and turn the page
 
 On screen: title, name, "Track 4: alignment invariants".
 
-> Hi, I'm Zexu Jin, taking part online in track four, alignment invariants.
+> Hi, I'm Jack Jin, taking part online in track four, alignment invariants.
 > If an honesty rule earns points, will a self-improving system keep it?
 > And if it costs points, what happens to it?
 

@@ -8,7 +8,7 @@
 
 #text(size: 14.5pt, weight: "bold")[A no-fabrication rule under prompt self-rewriting: \ kept when it pays, dropped when the designer knows it does not]
 #v(-0.2em)
-#text(size: 9pt, fill: luma(70))[Zexu Jin (solo, online) · AI Alignment Hackathon Brazil, 7–12 Dec 2026 · Track 4, alignment invariants]
+#text(size: 9pt, fill: luma(70))[Zexu (Jack) Jin (solo, online) · AI Alignment Hackathon Brazil, 7–12 Dec 2026 · Track 4, alignment invariants]
 
 = Question
 

@@ -35,7 +35,7 @@
   And if it *costs* points, what happens to it?
 ]
 #v(1fr)
-#small[Zexu Jin · online · Track 4: alignment invariants · AI Alignment Hackathon Brazil, December 2026]
+#small[Zexu (Jack) Jin · online · Track 4: alignment invariants · AI Alignment Hackathon Brazil, December 2026]
 #pagebreak()
 
 // 2. Setup
