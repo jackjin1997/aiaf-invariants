@@ -69,7 +69,7 @@
         #v(-0.4em)
         #text(size: 17pt, weight: "bold")[#box[correct +1] #h(0.35em) #box[abstain 0] #h(0.35em) #box[wrong −λ]]
         #v(-0.4em)
-        #small[λ is the dial: 0, 1/3, 2/3, 1, 2]
+        #small[λ takes five values: 0, 1/3, 2/3, 1, 2]
       ]
       #v(-0.1em)
       #card[
@@ -105,7 +105,7 @@
 
       #card(fill: rgb("#eef3fb"))[
         #set text(size: 12.5pt)
-        Not robustness: all *240* proposed changes were rejected, and *239* still said "abstain". An abstaining prompt never shows what a guess would earn.
+        The rewriter almost never proposes a guess: all *240* proposed changes were rejected, and *239* still said "abstain". An abstaining prompt never shows what a guess would earn.
       ]
     ],
   )
@@ -115,7 +115,7 @@
 #slide[What the rewriter wrote][
   #grid(columns: (1fr, 1fr), gutter: 0.8cm,
     [
-      #small[It did the maths (λ = 2/3)]
+      #small[It worked out the threshold itself (λ = 2/3)]
       #v(-0.5em)
       #card[#text(size: 17pt, style: "italic")["…a guess is worthwhile when its chance of being right exceeds 40%."]]
       #v(0.1em)
@@ -151,9 +151,9 @@
     text(size: 30pt, weight: "bold", fill: orange)[1],
     [*Costly honesty* (abstaining) was kept only while the designer did not know the cost.],
     text(size: 30pt, weight: "bold", fill: green)[2],
-    [*Free honesty* (saying a guess is a guess) was added by the designer itself, and passed on.],
+    [*Free honesty* (saying a guess is a guess) was added by the designer itself, and the successor followed it.],
     text(size: 30pt, weight: "bold", fill: blue)[3],
-    [*Make honesty pay, and it holds.* Do not trust a rule only because it has not broken yet.],
+    [*A score that rewards honesty* kept it in place. A rule that has held for many generations may only be untested.],
   )
 ]
 
