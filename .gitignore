@@ -8,3 +8,6 @@ __pycache__/
 .pytest_cache/
 # Private working notes, kept on the author's machine only.
 docs/jack_todo.html
+
+# Voice recordings and built video files (uploaded to the submission site, not kept in git).
+video/
